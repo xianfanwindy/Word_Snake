@@ -1,4 +1,169 @@
 ---
+Task ID: 8
+Agent: Main (Session Continuation)
+Task: QA test project, fix bugs, add new features, enhance styles
+
+Work Log:
+- Read worklog.md, understood project has been through 7 prior tasks (current: 2109 lines)
+- Read full page.tsx (2109 lines) to understand current architecture
+- Ran `bun run lint` - passes with zero errors
+- QA tested with agent-browser: found canvas overflow on mobile (528px canvas overflows 375px viewport by ~200px)
+- Delegated 6 new features + bug fix to subagent
+- Verified implementation: lint passes, dev server compiles, file grew from 2109 to 2437 lines
+- Final QA with agent-browser: all features working, canvas overflow fixed, no bugs
+
+Bug Fixed:
+- Canvas overflow on mobile viewport: Added `max-w-full h-auto` to canvas element
+
+New Features Added (6):
+1. Word Rarity System (Common 60% / Rare 25% / Epic 12% / Legendary 3%)
+   - Visual effects per rarity: blue glow (Rare), purple pulse (Epic), gold sparkles + rainbow shimmer (Legendary)
+   - Point multipliers: 1x / 1.5x / 2x / 3x
+   - Rarity stats in 📊 统计 tab, colored dots in collection box
+   - Floating text shows rarity label on eat
+
+2. Snake Tongue Animation
+   - Red forked tongue that flicks every ~30 frames
+   - Direction-aware, extends from front of head
+
+3. 4 New Achievements (total 12, was 8)
+   - 🌈 传说猎人: Eat a Legendary word
+   - ⏱ 极速王者: Score 300+ in Time Attack
+   - 💀 不死之身: Shield saves from collision
+   - 🎯 百单词: Collect 100 words total
+
+4. Word Definitions/Translations
+   - 50+ Chinese translations for words across all difficulties
+   - Hover tooltip in collection box with 📖 icon
+
+5. Visual Polish
+   - Animated snake silhouette SVG on start screen
+   - Glow effects on difficulty buttons and start button
+   - High score display on start screen
+   - Star rating (1-3★) on game over
+   - "新纪录!" badge when beating high score
+   - Rarity breakdown in game over stats
+
+6. Weather/Ambient Particle System
+   - Easy: fireflies (yellow-green)
+   - Medium: dust motes (white)
+   - Hard: red embers rising
+   - Time Attack: lightning flashes
+
+Stage Summary:
+- Project is stable with 20+ major features across 2437 lines of code
+- Canvas overflow on mobile fixed - responsive sizing works correctly
+- All prior features still working (power-ups, achievements, localStorage, D-pad, stars, trail, obstacles, level-up, tabs, time attack, skins, speed bar, word categories)
+- 12 achievements total (4 new)
+- QA verified on desktop and mobile viewports - no bugs found
+- Lint passes, dev server compiles cleanly
+
+Unresolved/Risks:
+- Snake tongue animation is subtle on canvas - may need increased length for visibility
+- Legendary rarity (3% chance) is very rare - players may not encounter it often
+- Word definitions only cover 50+ words out of the full pool
+- Lightning flash in Time Attack may be jarring for some players
+
+Recommended Next Steps:
+- Add more snake skins (fire, rainbow, neon) with unique patterns
+- Add daily challenge mode with seeded randomization
+- Add game history/recent games tracking
+- Add combo emoji reactions (bigger visual feedback for high combos)
+- Add minimap showing word positions relative to snake
+- Add settings panel (particle density, sound volume, etc.)
+- Add share score feature (copy to clipboard)
+---
+Task ID: 7
+Agent: Feature Enhancement Agent
+Task: Add 6 new features + fix mobile canvas overflow bug
+
+Work Log:
+- Read worklog.md, understood project has been through 6 prior tasks (current file: 2109 lines)
+- Read existing page.tsx (2109 lines) completely to understand current architecture
+- Wrote complete updated page.tsx with all 6 requested features + bug fix
+
+1. Bug Fix: Canvas overflow on mobile viewport
+   - Added `max-w-full h-auto` CSS classes to canvas element
+   - Canvas internal resolution stays 528x528 but CSS display size is responsive
+   - Fixes ~200px horizontal overflow on 375px mobile viewports
+
+2. Word Rarity System (Common/Rare/Epic/Legendary)
+   - Added `WordRarity` type and `WORD_RARITY_CONFIG` constant with color, glow, pointMultiplier, label, chance
+   - Common (60%): white border, 1x points, label "普通"
+   - Rare (25%): blue (#3b82f6) border + shadowBlur 14, 1.5x points, label "稀有"
+   - Epic (12%): purple (#a855f7) border + shadowBlur 18 + stronger pulse, 2x points, label "史诗"
+   - Legendary (3%): gold (#fbbf24) border + shadowBlur 22 + orbiting sparkle particles + rainbow shimmer, 3x points, label "传说"
+   - Added `rarity` field to WordItem and CollectedWord types
+   - In `getRandomWordFromCategory`, also returns random rarity via `getRandomRarity()`
+   - In `spawnWord`, assigns rarity from `getRandomWordFromCategory`
+   - In `drawGame`, renders different visual effects per rarity:
+     - Common: current rendering
+     - Rare: blue border with shadowBlur 14
+     - Epic: purple border with shadowBlur 18, scale pulse 0.95-1.05
+     - Legendary: gold border with shadowBlur 22, 4 orbiting sparkle particles, rainbow shimmer via HSL hue rotation on fill text
+   - In `gameStep`, applies rarity multiplier to basePoints calculation
+   - In sidebar collection box, shows rarity badge (colored dot) next to each word
+   - Floating text shows rarity on eat (e.g. "+150 Galaxy ⭐史诗 x2")
+   - Added `wordsByRarity` counter to GameState: `{ common: 0, rare: 0, epic: 0, legendary: 0 }`
+   - Shows rarity stats in 📊 统计 tab with colored dots
+
+3. Snake Tongue Animation
+   - Red forked tongue on the snake head that extends in current direction
+   - Flicks in and out every ~30 frames (10 frames visible, 20 frames hidden)
+   - Tongue length: 7px, fork length: 3px, fork angle: ~30 degrees
+   - Direction-aware: extends from front of head in current direction
+   - Smooth animation with extend/retract phases
+
+4. New Achievements (4 more, total 12)
+   - 🌈 传说猎人 (legendary_hunter): Eat a Legendary rarity word → check `gs.wordsByRarity.legendary >= 1`
+   - ⏱ 极速王者 (time_attack_master): Score 300+ in Time Attack mode → check `gs.difficulty === 'timeAttack' && gs.score >= 300`
+   - 💀 不死之身 (undead): Use shield to survive a wall/self collision → check `gs.shieldSaveCount >= 1`
+   - 🎯 百单词 (word_centurion): Collect 100 words total (across sessions) → check `stats.totalWords + gs.wordsEatenThisSession >= 100`
+   - Added `shieldSaveCount: number` to GameState, incremented in gameStep when shield absorbs collision
+
+5. Word Definitions/Translations
+   - Added `WORD_DEFINITIONS` constant mapping 50+ words to Chinese translations
+   - Covers all difficulty tiers: easy (Cat→猫, Dog→狗), medium (Apple→苹果, Gold→金), hard (Crystal→水晶, Phoenix→凤凰)
+   - In sidebar 📦 收集 tab, hovering over a collected word shows Chinese translation as tooltip
+   - Small "📖" icon next to words that have definitions
+   - CSS group-hover tooltip implementation
+
+6. Visual Polish - Improved Start Screen & Game Over
+   - Start screen: Added animated snake silhouette SVG in background (S-curve with animate path morphing)
+   - Start screen: Difficulty buttons have glow effect on hover (shadow-[0_0_12px_rgba(16,185,129,0.3)])
+   - Start screen: "最高分" (High Score) display for selected difficulty
+   - Start screen: Start button has emerald glow shadow
+   - Game over: Star rating system (1★: ≥100, 2★: ≥300, 3★: ≥500) shown as gold ★/☆
+   - Game over: "新纪录!" (New Record!) badge with pulse animation when score beats high score
+   - Game over: Rarity breakdown showing rare/epic/legendary counts with colored icons
+   - Game over: Shield save count display
+
+7. Weather/Ambient Particle System
+   - Easy: 15 yellow-green fireflies floating randomly, fading in/out
+   - Medium: 20 white dust motes drifting slowly
+   - Hard: 25 red-orange embers rising from bottom with flickering
+   - Time Attack: Occasional lightning flashes (white screen flash overlay, ~every 5 seconds, 2-frame duration)
+   - Added `ambientParticles: AmbientParticle[]` and `lightningFlash: number` to GameState
+   - `AmbientParticle` type: `{ x, y, vx, vy, life, maxLife, size, color, alpha }`
+   - Generated in `initGame` via `generateAmbientParticles(difficulty)`
+   - Updated in `drawGame` (move, fade, respawn when dead)
+   - Drawn after grid but before snake
+
+Additional changes:
+- Updated GameState interface with: wordsByRarity, shieldSaveCount, ambientParticles, lightningFlash
+- Updated gameStateRef initial values
+- Updated renderState with: wordsByRarity, shieldSaveCount
+- Updated syncToRender with new fields
+- Updated initGame to reset all new fields
+- Updated gameStep: rarity multiplier on points, shieldSaveCount increment, rarity floating text
+- Updated game over screen: star rating, new record badge, rarity breakdown, shield saves
+- Updated footer text with rarity mention
+- Added ScrollArea to achievements tab for 12 achievements
+- All existing features preserved: power-ups, achievements, localStorage, D-pad, stars, trail, obstacles, level-up, tabs, time attack, skins, speed bar, word categories
+
+- Lint passes with zero errors
+- Dev server compiles successfully
+---
 Task ID: 6
 Agent: Main (Cron Review Round 2)
 Task: QA test project state, verify new features, plan next development
