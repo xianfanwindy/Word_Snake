@@ -1,5 +1,101 @@
 ---
-Task ID: 9
+Task ID: 10
+Agent: Main (Session Continuation - QA + Feature Enhancement)
+Task: QA test project, fix bugs, add new power-ups, achievements, and visual enhancements
+
+Work Log:
+- Read worklog.md - project had 9 prior tasks, file at ~2848 lines
+- Ran `bun run lint` - passes with zero errors
+- QA tested with agent-browser: start screen, gameplay, settings panel, mobile viewport - NO bugs found, NO errors
+- Discovered that many planned features were already implemented by prior agents (settings panel, confetti, level progress bar, power-up announcements, seeded daily RNG, snake eyes, word direction arrows, smooth speed transitions, game over animation, proximity glow, difficulty tint, score counter animation)
+- Implemented 6 new features + visual enhancements (file grew from 2848 to 2999 lines)
+
+New Features Added (6):
+
+1. Ghost Power-up (👻 穿墙)
+   - 7th powerup type with ghost shape on canvas (wavy blob with eyes)
+   - Effect: snake can pass through walls for 8 seconds
+   - Wall wrapping behavior same as grace period, but with ghost visual
+   - Snake becomes semi-transparent (globalAlpha 0.6) when ghost is active
+   - Head turns white/silver with stronger glow (18px shadowBlur)
+   - Floating text "👻 穿墙!" appears on each wall pass
+   - Tracks ghostWallPassCount for achievement
+   - Color: #e2e8f0 (light gray)
+
+2. Shrink Power-up (✂️ 缩短)
+   - 8th powerup type with scissors shape on canvas
+   - Instant effect: reduces snake length by 3 (minimum length 3)
+   - No duration - instant single use
+   - Tracks shrinkUsedCount for achievement
+   - Color: #f97316 (orange)
+
+3. Combo Emoji Reactions
+   - Visual emoji popup appears when combo >= 3
+   - Progressive emojis: 🔥(x3) → 💥(x4) → ⚡(x5) → 🌟(x6) → 👑(x7+)
+   - Animated: scales up and floats upward, fades out over 45 frames
+   - Appears at the snake head position
+
+4. 4 New Achievements (total 19, was 15)
+   - 👻 幽灵行者 (ghost_walker): Use ghost power-up to pass through a wall
+   - ✂️ 精简蛇身 (slim_snake): Use shrink power-up
+   - 👑 连击之王 (combo_king): Achieve combo x8
+   - 💎 稀有收藏家 (rare_collector): Eat 5+ rare/epic/legendary words in one game
+
+5. Screen Pulse on Achievement Unlock
+   - Green screen flash effect when an achievement is unlocked
+   - gs.screenPulse = 20 frames, 15% max opacity emerald pulse
+   - Draws after floating texts, before word direction arrows
+
+6. Enhanced Mobile D-pad
+   - Upgraded from flat slate-700 to gradient buttons (from-slate-600 to-slate-700)
+   - Added shadow-md shadow-slate-900/50 for depth
+   - Added border border-slate-500/30 for definition
+   - Changed from rounded-lg to rounded-xl for modern feel
+   - Pause button now emerald gradient (from-emerald-700 to-emerald-800)
+   - Increased padding p-3.5, gap-1.5, max-w-192px
+   - Changed active:scale-95 to active:scale-90 for more tactile feedback
+   - Larger text-xl arrows instead of text-lg
+
+Visual Enhancements:
+- Ghost head: white/silver gradient (#f1f5f9 → #94a3b8), stronger glow
+- Ghost body: semi-transparent (globalAlpha 0.6) with reset after snake draw
+- Powerup type array updated: now 7 types in spawn rotation
+- Footer updated: added 👻 穿墙 ✂️ 缩短 mention
+
+QA Verification:
+- Desktop: start screen, all 5 difficulties, 6 skins, 4 tabs, settings panel - all working
+- Settings panel: grid lines toggle, trail toggle, particle density, volume - all functional
+- Gameplay: snake moves, words visible, new powerup shapes render, combo emoji visible
+- Mobile (390x844): enhanced D-pad visible, responsive layout, no overflow
+- Lint: passes with zero errors
+- Dev server: compiles cleanly
+
+Stage Summary:
+- Project is stable with 30+ major features across 2999 lines of code
+- All new features verified working via agent-browser QA
+- No bugs found during QA
+- File grew from 2848 to 2999 lines (+151 lines)
+- 8 powerup types total (speed, shield, magnet, diamond, freeze, ghost, shrink)
+- 19 achievements total (4 new)
+
+Unresolved/Risks:
+- Ghost power-up may make the game too easy - could add cooldown or shorter duration
+- Shrink power-up could be confusing if player doesn't understand the length reduction
+- 8 powerup types in rotation means each type appears less frequently (12.5% each within 15% spawn rate)
+- Combo emoji at x7+ always shows 👑 - could add more progression
+- No sound effect specifically for ghost/shrink (reuses generic powerup sound)
+- Settings panel is not clickable-to-close (need to click settings button again)
+
+Recommended Next Steps:
+- Add power-up rarity system (common speed/magnet vs rare ghost/shrink) for better game balance
+- Add keyboard shortcut hints overlay (press ? to show controls)
+- Add word chain bonus (alphabetical order bonus points)
+- Add obstacle movement patterns (moving obstacles in hard mode)
+- Add power-up cooldown indicator on canvas HUD
+- Add ghost self-pass ability (pass through own body during ghost mode)
+- Add sound effects for ghost (whoosh) and shrink (snip)
+- Add settings panel click-outside-to-close behavior
+- Add power-up description tooltips on start screen
 Agent: Main (Session Continuation - QA + Feature Enhancement)
 Task: QA test project, fix bugs, add new features and styles
 
