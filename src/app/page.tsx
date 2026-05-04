@@ -483,6 +483,66 @@ class SoundEngine {
       osc.stop(ctx.currentTime + i * 0.1 + 0.3)
     })
   }
+
+  playGhost() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    // Eerie wobbly sound: two detuned sine oscillators sweeping down
+    const osc1 = ctx.createOscillator()
+    const osc2 = ctx.createOscillator()
+    const gain1 = ctx.createGain()
+    const gain2 = ctx.createGain()
+    osc1.connect(gain1); gain1.connect(ctx.destination)
+    osc2.connect(gain2); gain2.connect(ctx.destination)
+    osc1.type = 'sine'
+    osc2.type = 'sine'
+    osc1.frequency.setValueAtTime(800, ctx.currentTime)
+    osc1.frequency.exponentialRampToValueAtTime(200, ctx.currentTime + 0.5)
+    osc2.frequency.setValueAtTime(810, ctx.currentTime)
+    osc2.frequency.exponentialRampToValueAtTime(210, ctx.currentTime + 0.5)
+    gain1.gain.setValueAtTime(this.vg(0.08), ctx.currentTime)
+    gain1.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5)
+    gain2.gain.setValueAtTime(this.vg(0.08), ctx.currentTime)
+    gain2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5)
+    osc1.start(ctx.currentTime)
+    osc1.stop(ctx.currentTime + 0.5)
+    osc2.start(ctx.currentTime)
+    osc2.stop(ctx.currentTime + 0.5)
+  }
+
+  playShrink() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    // Quick descending snip: square wave 1200Hz then 800Hz
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.connect(gain); gain.connect(ctx.destination)
+    osc.type = 'square'
+    osc.frequency.setValueAtTime(1200, ctx.currentTime)
+    osc.frequency.setValueAtTime(800, ctx.currentTime + 0.05)
+    gain.gain.setValueAtTime(this.vg(0.1), ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1)
+    osc.start(ctx.currentTime)
+    osc.stop(ctx.currentTime + 0.1)
+  }
+
+  playAchievement() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    // Two quick ascending notes: E5 then G5
+    const notes = [659, 784]
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.connect(gain); gain.connect(ctx.destination)
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.15)
+      gain.gain.setValueAtTime(this.vg(0.12), ctx.currentTime + i * 0.15)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.2)
+      osc.start(ctx.currentTime + i * 0.15)
+      osc.stop(ctx.currentTime + i * 0.15 + 0.2)
+    })
+  }
 }
 
 const soundEngine = new SoundEngine()
@@ -693,6 +753,10 @@ interface GameState {
   categoryChainCount: number
   // Game start time for survival tracking
   gameStartTime: number
+  // Power-up spawn cooldown: words eaten since last powerup spawn
+  wordsSinceLastPowerup: number
+  // Achievement banner on canvas
+  achievementBanner: { emoji: string; name: string; desc: string; age: number; maxAge: number } | null
 }
 
 // ========================
@@ -760,6 +824,8 @@ export default function SnakeWordGame() {
     lastEatenCategory: '',
     categoryChainCount: 0,
     gameStartTime: Date.now(),
+    wordsSinceLastPowerup: 0,
+    achievementBanner: null,
   })
 
   const gameLoopRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -852,6 +918,8 @@ export default function SnakeWordGame() {
           stats.achievements.push(ach.id)
           safeSetStats(stats)
           gs.screenPulse = 20
+          gs.achievementBanner = { emoji: ach.emoji, name: ach.name, desc: ach.desc, age: 0, maxAge: 120 }
+          soundEngine.playAchievement()
           toast({
             title: `${ach.emoji} ${ach.name}`,
             description: ach.desc,
@@ -883,10 +951,12 @@ export default function SnakeWordGame() {
     return { word, position, id, spawnAge: 0, category, categoryColor, rarity }
   }, [])
 
-  // Spawn a powerup (weighted by rarity)
+  // Spawn a powerup (weighted by rarity, dynamic spawn rate)
   const spawnPowerup = useCallback((snake: Position[], existingWords: WordItem[]): PowerupItem | null => {
-    if (Math.random() > 0.15) return null
     const gs = gameStateRef.current
+    // Dynamic spawn rate: 15% base + 3% per word without powerup, capped at 50%
+    const spawnChance = Math.min(0.5, 0.15 + gs.wordsSinceLastPowerup * 0.03)
+    if (Math.random() > spawnChance) return null
     // Weighted selection based on POWERUP_RARITY
     const types: PowerupType[] = ['speed', 'shield', 'magnet', 'diamond', 'freeze', 'ghost', 'shrink']
     const totalWeight = types.reduce((sum, t) => sum + POWERUP_RARITY[t].weight, 0)
@@ -1048,6 +1118,8 @@ export default function SnakeWordGame() {
     gs.lastEatenCategory = ''
     gs.categoryChainCount = 0
     gs.gameStartTime = Date.now()
+    gs.wordsSinceLastPowerup = 0
+    gs.achievementBanner = null
 
     achievementsShownRef.current = new Set()
   }, [spawnWord, currentSettings])
@@ -1484,6 +1556,35 @@ export default function SnakeWordGame() {
       ctx.restore()
     })
 
+    // Snake head to nearest word direction guide line
+    if (gs.isPlaying && !gs.isGameOver && gs.words.length > 0) {
+      const headPos = gs.snake[0]
+      let nearestWord: WordItem | null = null
+      let nearestDist = Infinity
+      gs.words.forEach(w => {
+        const d = Math.abs(w.position.x - headPos.x) + Math.abs(w.position.y - headPos.y)
+        if (d < nearestDist) {
+          nearestDist = d
+          nearestWord = w
+        }
+      })
+      if (nearestWord && nearestDist > 5) {
+        const fromX = headPos.x * CELL_SIZE + CELL_SIZE / 2
+        const fromY = headPos.y * CELL_SIZE + CELL_SIZE / 2
+        const toX = nearestWord.position.x * CELL_SIZE + CELL_SIZE / 2
+        const toY = nearestWord.position.y * CELL_SIZE + CELL_SIZE / 2
+        ctx.setLineDash([4, 8])
+        ctx.strokeStyle = nearestWord.categoryColor + '26' // 15% opacity
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(fromX, fromY)
+        ctx.lineTo(toX, toY)
+        ctx.stroke()
+        ctx.setLineDash([])
+        ctx.lineWidth = 1
+      }
+    }
+
     // Draw trail (respect settings)
     if (settings.trailEffect) {
       const skin = SNAKE_SKINS[gs.selectedSkin] || SNAKE_SKINS.classic
@@ -1660,11 +1761,98 @@ export default function SnakeWordGame() {
         ctx.beginPath()
         ctx.arc(px + CELL_SIZE / 2, py + CELL_SIZE / 2, 3, 0, Math.PI * 2)
         ctx.fill()
+
+        // Snake body scale/pattern detail per skin
+        const segCx = px + CELL_SIZE / 2
+        const segCy = py + CELL_SIZE / 2
+        if (skin === SNAKE_SKINS.classic || gs.selectedSkin === 'classic') {
+          // Classic: diamond/scale pattern - two small curved lines forming V
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(segCx - 3, segCy + 2)
+          ctx.lineTo(segCx, segCy - 2)
+          ctx.lineTo(segCx + 3, segCy + 2)
+          ctx.stroke()
+        } else if (skin === SNAKE_SKINS.ocean || gs.selectedSkin === 'ocean') {
+          // Ocean: wave-like pattern - two small curved lines
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(segCx - 5, segCy + 1)
+          ctx.quadraticCurveTo(segCx - 2, segCy - 2, segCx, segCy + 1)
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.moveTo(segCx, segCy + 1)
+          ctx.quadraticCurveTo(segCx + 3, segCy - 2, segCx + 5, segCy + 1)
+          ctx.stroke()
+        } else if (skin === SNAKE_SKINS.royal || gs.selectedSkin === 'royal') {
+          // Royal: crown-like small triangular pattern
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(segCx - 4, segCy + 2)
+          ctx.lineTo(segCx - 2, segCy - 3)
+          ctx.lineTo(segCx, segCy)
+          ctx.lineTo(segCx + 2, segCy - 3)
+          ctx.lineTo(segCx + 4, segCy + 2)
+          ctx.stroke()
+        } else if (skin === SNAKE_SKINS.fire || gs.selectedSkin === 'fire') {
+          // Fire: flicker effect - randomize segment color slightly each frame
+          // (already drawn above; add inner flicker detail)
+          const flicker = Math.random()
+          if (flicker > 0.7) {
+            ctx.fillStyle = 'rgba(255, 200, 50, 0.2)'
+            ctx.beginPath()
+            ctx.arc(segCx, segCy - 2, 2, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        } else if (skin.special === 'rainbow') {
+          // Rainbow: small white sparkle dot on 1-2 random segments per frame
+          if (Math.random() < 0.1) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'
+            ctx.beginPath()
+            ctx.arc(segCx + (Math.random() - 0.5) * 6, segCy + (Math.random() - 0.5) * 6, 1.5, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        } else if (skin.special === 'neon') {
+          // Neon: subtle inner glow ring inside each body segment
+          ctx.strokeStyle = skin.glow + '40'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.arc(segCx, segCy, CELL_SIZE / 2 - 4, 0, Math.PI * 2)
+          ctx.stroke()
+        }
+
         if (skin.special === 'neon') ctx.shadowBlur = 0
       }
     })
     if (hasGhostActive) {
       ctx.globalAlpha = 1
+    }
+
+    // Obstacle collision prediction warning (red pulsing ring near moving obstacles)
+    if (gs.isPlaying && !gs.isGameOver) {
+      const headPos = gs.snake[0]
+      const nearMovingObs = gs.obstacles.some(o => {
+        if (!o.moving) return false
+        const dist = Math.abs(o.position.x - headPos.x) + Math.abs(o.position.y - headPos.y)
+        return dist <= 2
+      })
+      if (nearMovingObs) {
+        const warningAlpha = Math.sin(gs.frameCount * 0.2) * 0.3 + 0.5
+        ctx.strokeStyle = `rgba(239, 68, 68, ${warningAlpha})`
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(
+          headPos.x * CELL_SIZE + CELL_SIZE / 2,
+          headPos.y * CELL_SIZE + CELL_SIZE / 2,
+          CELL_SIZE / 2 + 4,
+          0, Math.PI * 2
+        )
+        ctx.stroke()
+        ctx.lineWidth = 1
+      }
     }
 
     // Draw particles
@@ -2056,6 +2244,83 @@ export default function SnakeWordGame() {
       ctx.fillText(`📅 Daily: ${dailyDate}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT - 15)
     }
 
+    // Achievement banner on canvas
+    if (gs.achievementBanner) {
+      const banner = gs.achievementBanner
+      banner.age += 1
+      if (banner.age >= banner.maxAge) {
+        gs.achievementBanner = null
+      } else {
+        const slideIn = Math.min(banner.age / 15, 1)
+        const bannerY = -60 + (60 + 60) * slideIn // slides from -60 to 60
+        const fadeOut = banner.age > banner.maxAge - 30 ? (banner.maxAge - banner.age) / 30 : 1
+        const bannerX = (CANVAS_WIDTH - 300) / 2
+
+        ctx.save()
+        ctx.globalAlpha = fadeOut
+        // Background
+        const bannerGrad = ctx.createLinearGradient(bannerX, 0, bannerX + 300, 0)
+        bannerGrad.addColorStop(0, '#059669')
+        bannerGrad.addColorStop(1, '#047857')
+        ctx.fillStyle = bannerGrad
+        ctx.beginPath()
+        ctx.roundRect(bannerX, bannerY, 300, 60, 8)
+        ctx.fill()
+        // Border
+        ctx.strokeStyle = '#fbbf24'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.roundRect(bannerX, bannerY, 300, 60, 8)
+        ctx.stroke()
+        // Emoji
+        ctx.font = '24px sans-serif'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillStyle = '#ffffff'
+        ctx.fillText(banner.emoji, bannerX + 12, bannerY + 30)
+        // Name
+        ctx.font = 'bold 14px "Geist Sans", sans-serif'
+        ctx.fillStyle = '#ffffff'
+        ctx.fillText(banner.name, bannerX + 50, bannerY + 22)
+        // Description
+        ctx.font = '10px "Geist Sans", sans-serif'
+        ctx.fillStyle = '#a7f3d0'
+        ctx.fillText(banner.desc, bannerX + 50, bannerY + 42)
+        ctx.globalAlpha = 1
+        ctx.restore()
+      }
+    }
+
+    // Powerup probability bar (bottom-left)
+    if (gs.isPlaying && !gs.isGameOver) {
+      const progX = 8
+      const progY = CANVAS_HEIGHT - 30
+      const progW = 60
+      const progH = 6
+      const progRatio = Math.min(1, gs.wordsSinceLastPowerup / 7)
+      // Label
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.6)'
+      ctx.font = '6px "Geist Sans", sans-serif'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'bottom'
+      ctx.fillText('道具概率', progX, progY - 1)
+      // Background
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
+      ctx.beginPath()
+      ctx.roundRect(progX, progY, progW, progH, 2)
+      ctx.fill()
+      // Fill with gradient
+      if (progRatio > 0) {
+        const progGrad = ctx.createLinearGradient(progX, 0, progX + progW, 0)
+        progGrad.addColorStop(0, '#22c55e')
+        progGrad.addColorStop(1, '#fbbf24')
+        ctx.fillStyle = progGrad
+        ctx.beginPath()
+        ctx.roundRect(progX, progY, progW * progRatio, progH, 2)
+        ctx.fill()
+      }
+    }
+
     // Help hint on canvas (bottom-left, very subtle)
     if (gs.isPlaying && !gs.isGameOver) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'
@@ -2280,7 +2545,14 @@ export default function SnakeWordGame() {
         color,
         12
       )
-      soundEngine.playPowerup()
+      // Use specific sound effects for ghost and shrink
+      if (pu.type === 'ghost') {
+        soundEngine.playGhost()
+      } else if (pu.type === 'shrink') {
+        soundEngine.playShrink()
+      } else {
+        soundEngine.playPowerup()
+      }
     }
 
     // Check word collision
@@ -2429,6 +2701,9 @@ export default function SnakeWordGame() {
       const newPu = spawnPowerup(newSnake, gs.words)
       if (newPu) {
         gs.powerups = [...gs.powerups, newPu]
+        gs.wordsSinceLastPowerup = 0
+      } else {
+        gs.wordsSinceLastPowerup += 1
       }
 
       // Check achievements
