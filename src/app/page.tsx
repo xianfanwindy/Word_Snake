@@ -89,13 +89,13 @@ type SnakeSkin = 'classic' | 'ocean' | 'royal' | 'fire' | 'rainbow' | 'neon'
 // ========================
 type Difficulty = 'easy' | 'medium' | 'hard' | 'timeAttack' | 'daily'
 const DIFFICULTY_CONFIG: Record<Difficulty, {
-  label: string; emoji: string; speed: number; minSpeed: number; speedInc: number; wordCount: number; wordPool: string[]; graceMoves: number; obstacles: number; timeLimit: number
+  label: string; emoji: string; speed: number; minSpeed: number; speedInc: number; wordCount: number; wordPool: string[]; graceMoves: number; obstacles: number; movingObstacles: number; timeLimit: number
 }> = {
-  easy:   { label: '简单', emoji: '🟢', speed: 280, minSpeed: 110, speedInc: 1, wordCount: 4, wordPool: WORD_POOL_EASY, graceMoves: 5, obstacles: 0, timeLimit: 0 },
-  medium: { label: '普通', emoji: '🟡', speed: 220, minSpeed: 80,  speedInc: 2, wordCount: 3, wordPool: WORD_POOL_MEDIUM, graceMoves: 3, obstacles: 0, timeLimit: 0 },
-  hard:   { label: '困难', emoji: '🔴', speed: 150, minSpeed: 55,  speedInc: 3, wordCount: 2, wordPool: WORD_POOL_HARD, graceMoves: 0, obstacles: 4, timeLimit: 0 },
-  timeAttack: { label: '极速', emoji: '⚡', speed: 200, minSpeed: 60, speedInc: 2, wordCount: 4, wordPool: WORD_POOL_MEDIUM, graceMoves: 999, obstacles: 0, timeLimit: 60 },
-  daily: { label: '每日', emoji: '📅', speed: 200, minSpeed: 70, speedInc: 2, wordCount: 3, wordPool: [...WORD_POOL_MEDIUM, ...WORD_POOL_HARD], graceMoves: 2, obstacles: 2, timeLimit: 0 },
+  easy:   { label: '简单', emoji: '🟢', speed: 280, minSpeed: 110, speedInc: 1, wordCount: 4, wordPool: WORD_POOL_EASY, graceMoves: 5, obstacles: 0, movingObstacles: 0, timeLimit: 0 },
+  medium: { label: '普通', emoji: '🟡', speed: 220, minSpeed: 80,  speedInc: 2, wordCount: 3, wordPool: WORD_POOL_MEDIUM, graceMoves: 3, obstacles: 0, movingObstacles: 0, timeLimit: 0 },
+  hard:   { label: '困难', emoji: '🔴', speed: 150, minSpeed: 55,  speedInc: 3, wordCount: 2, wordPool: WORD_POOL_HARD, graceMoves: 0, obstacles: 4, movingObstacles: 2, timeLimit: 0 },
+  timeAttack: { label: '极速', emoji: '⚡', speed: 200, minSpeed: 60, speedInc: 2, wordCount: 4, wordPool: WORD_POOL_MEDIUM, graceMoves: 999, obstacles: 0, movingObstacles: 0, timeLimit: 60 },
+  daily: { label: '每日', emoji: '📅', speed: 200, minSpeed: 70, speedInc: 2, wordCount: 3, wordPool: [...WORD_POOL_MEDIUM, ...WORD_POOL_HARD], graceMoves: 2, obstacles: 2, movingObstacles: 1, timeLimit: 0 },
 }
 
 // ========================
@@ -120,7 +120,7 @@ type PowerupItem = { type: PowerupType; position: Position; id: number }
 type ActivePowerup = { type: PowerupType; expiresAt: number }
 
 // Obstacle
-type Obstacle = { position: Position }
+type Obstacle = { position: Position; moving?: boolean; dx?: number; dy?: number; originX?: number; originY?: number; movePhase?: number }
 
 // Background stars
 type BgStar = { x: number; y: number; phase: number; speed: number; size: number }
@@ -263,6 +263,8 @@ const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'slim_snake', emoji: '✂️', name: '精简蛇身', desc: '使用缩短道具', check: (gs) => gs.shrinkUsedCount >= 1 },
   { id: 'combo_king', emoji: '👑', name: '连击之王', desc: '连击达到 x8', check: (gs) => gs.combo >= 8 },
   { id: 'rare_collector', emoji: '💎', name: '稀有收藏家', desc: '单局吃掉5个稀有以上单词', check: (gs) => gs.wordsByRarity.rare + gs.wordsByRarity.epic + gs.wordsByRarity.legendary >= 5 },
+  { id: 'dodge_master', emoji: '🤸', name: '闪避大师', desc: '在困难模式下存活60步以上', check: (gs) => gs.difficulty === 'hard' && gs.moveCount >= 60 },
+  { id: 'obstacle_dodger', emoji: '🧱', name: '障碍克星', desc: '在有障碍的模式下得分200+', check: (gs) => gs.obstacles.length > 0 && gs.score >= 200 },
 ]
 
 // ========================
@@ -538,15 +540,15 @@ function generateAmbientParticles(difficulty: Difficulty, densityMult: number = 
   return particles
 }
 
-function generateObstacles(count: number, snake: Position[], words: WordItem[]): Obstacle[] {
+function generateObstacles(count: number, snake: Position[], words: WordItem[], movingCount: number = 0): Obstacle[] {
   const obs: Obstacle[] = []
   for (let i = 0; i < count; i++) {
     let pos: Position
     let attempts = 0
     do {
       pos = {
-        x: Math.floor(Math.random() * GRID_COLS),
-        y: Math.floor(Math.random() * GRID_ROWS),
+        x: Math.floor(Math.random() * (GRID_COLS - 4)) + 2,
+        y: Math.floor(Math.random() * (GRID_ROWS - 4)) + 2,
       }
       attempts++
     } while (
@@ -556,7 +558,18 @@ function generateObstacles(count: number, snake: Position[], words: WordItem[]):
         obs.some(o => o.position.x === pos.x && o.position.y === pos.y) ||
         (Math.abs(pos.x - 11) <= 3 && Math.abs(pos.y - 11) <= 3))
     )
-    obs.push({ position: pos })
+    // Moving obstacles move horizontally or vertically in a small range
+    const isMoving = i < movingCount
+    const horizontal = Math.random() > 0.5
+    obs.push({
+      position: { ...pos },
+      moving: isMoving,
+      dx: isMoving ? (horizontal ? 1 : 0) : 0,
+      dy: isMoving ? (horizontal ? 0 : 1) : 0,
+      originX: pos.x,
+      originY: pos.y,
+      movePhase: Math.random() * Math.PI * 2,
+    })
   }
   return obs
 }
@@ -650,6 +663,7 @@ export default function SnakeWordGame() {
   const { toast } = useToast()
 
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
   const [currentSettings, setCurrentSettings] = useState<GameSettings>(safeGetSettings())
 
   const gameStateRef = useRef<GameState>({
@@ -932,7 +946,7 @@ export default function SnakeWordGame() {
       wordList.push(spawnWord(initialSnake, wordList))
     }
 
-    const obs = generateObstacles(config.obstacles, initialSnake, wordList)
+    const obs = generateObstacles(config.obstacles, initialSnake, wordList, config.movingObstacles)
 
     gs.snake = initialSnake
     gs.words = wordList
@@ -1098,17 +1112,45 @@ export default function SnakeWordGame() {
       }
     }
 
-    // Draw obstacles
+    // Draw obstacles (update moving obstacles position)
     gs.obstacles.forEach(obs => {
+      // Update moving obstacles
+      if (obs.moving && obs.originX !== undefined && obs.originY !== undefined) {
+        obs.movePhase = (obs.movePhase || 0) + 0.03
+        const range = 3
+        const offset = Math.round(Math.sin(obs.movePhase) * range)
+        const newX = obs.originX + (obs.dx || 0) * offset
+        const newY = obs.originY + (obs.dy || 0) * offset
+        // Only update if new position is within bounds
+        if (newX >= 0 && newX < GRID_COLS && newY >= 0 && newY < GRID_ROWS) {
+          obs.position.x = newX
+          obs.position.y = newY
+        }
+      }
+
       const px = obs.position.x * CELL_SIZE
       const py = obs.position.y * CELL_SIZE
 
-      ctx.fillStyle = '#475569'
+      // Moving obstacles have a pulsing red-orange color
+      if (obs.moving) {
+        const pulse = 0.8 + 0.2 * Math.sin(gs.frameCount * 0.08)
+        ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`
+        ctx.shadowColor = '#ef4444'
+        ctx.shadowBlur = 6
+      } else {
+        ctx.fillStyle = '#475569'
+      }
       ctx.beginPath()
       ctx.roundRect(px + 1, py + 1, CELL_SIZE - 2, CELL_SIZE - 2, 3)
       ctx.fill()
+      if (obs.moving) ctx.shadowBlur = 0
 
-      ctx.strokeStyle = 'rgba(71, 85, 105, 0.8)'
+      if (obs.moving) {
+        // Moving obstacles have arrow indicators showing direction
+        ctx.strokeStyle = 'rgba(255, 200, 200, 0.8)'
+      } else {
+        ctx.strokeStyle = 'rgba(71, 85, 105, 0.8)'
+      }
       ctx.lineWidth = 1
       ctx.beginPath()
       ctx.moveTo(px + 4, py + 4)
@@ -1119,7 +1161,20 @@ export default function SnakeWordGame() {
       ctx.lineTo(px + 4, py + CELL_SIZE - 4)
       ctx.stroke()
 
-      ctx.strokeStyle = '#64748b'
+      if (obs.moving) {
+        ctx.strokeStyle = '#fca5a5'
+        // Draw direction arrow for moving obstacles
+        const cx = px + CELL_SIZE / 2
+        const cy = py + CELL_SIZE / 2
+        const arrowLen = 3
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        ctx.moveTo(cx - (obs.dx || 0) * arrowLen, cy - (obs.dy || 0) * arrowLen)
+        ctx.lineTo(cx + (obs.dx || 0) * arrowLen, cy + (obs.dy || 0) * arrowLen)
+        ctx.stroke()
+      } else {
+        ctx.strokeStyle = '#64748b'
+      }
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.roundRect(px + 1, py + 1, CELL_SIZE - 2, CELL_SIZE - 2, 3)
@@ -1905,6 +1960,15 @@ export default function SnakeWordGame() {
       ctx.fillText(`📅 Daily: ${dailyDate}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT - 15)
     }
 
+    // Help hint on canvas (bottom-left, very subtle)
+    if (gs.isPlaying && !gs.isGameOver) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'
+      ctx.font = '8px "Geist Sans", sans-serif'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'bottom'
+      ctx.fillText('按 ? 查看帮助', 8, CANVAS_HEIGHT - 4)
+    }
+
     // Game over gradient overlay
     if (gs.isGameOver) {
       // Animate score counter
@@ -2042,10 +2106,14 @@ export default function SnakeWordGame() {
       return
     }
 
-    // Self collision
+    // Self collision (ghost allows passing through own body)
     if (gs.snake.some(s => s.x === head.x && s.y === head.y)) {
       const hasShield = gs.activePowerups.some(ap => ap.type === 'shield')
-      if (hasShield) {
+      const hasGhost = gs.activePowerups.some(ap => ap.type === 'ghost' && ap.expiresAt > Date.now())
+      if (hasGhost) {
+        // Ghost allows passing through own body - no death
+        gs.ghostWallPassCount += 1
+      } else if (hasShield) {
         gs.activePowerups = gs.activePowerups.filter(ap => ap.type !== 'shield')
         gs.shieldSaveCount += 1
         gs.floatingTexts.push({
@@ -2340,6 +2408,8 @@ export default function SnakeWordGame() {
         case 'ArrowDown': case 's': case 'S': if (current !== 'UP') gs.nextDirection = 'DOWN'; break
         case 'ArrowLeft': case 'a': case 'A': if (current !== 'RIGHT') gs.nextDirection = 'LEFT'; break
         case 'ArrowRight': case 'd': case 'D': if (current !== 'LEFT') gs.nextDirection = 'RIGHT'; break
+        case '?': case '/': setShowHelp(prev => !prev); break
+        case 'Escape': setShowHelp(false); setSettingsOpen(false); break
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -2512,6 +2582,14 @@ export default function SnakeWordGame() {
                 )
               })}
             </div>
+            {/* Help button */}
+            <button
+              onClick={() => setShowHelp(true)}
+              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-sm transition-colors"
+              aria-label="帮助"
+            >
+              ❓
+            </button>
             {/* Sound toggle */}
             <button
               onClick={toggleSound}
@@ -2530,8 +2608,13 @@ export default function SnakeWordGame() {
                 ⚙️
               </button>
               {settingsOpen && (
-                <div className="absolute right-0 top-10 z-50 bg-slate-800 border border-slate-600 rounded-lg shadow-xl p-3 w-56 space-y-3">
-                  <div className="text-xs font-bold text-slate-300 border-b border-slate-600 pb-1">⚙️ 游戏设置</div>
+                <div className="absolute right-0 top-10 z-50 bg-slate-800 border border-slate-600 rounded-lg shadow-xl p-3 w-56 space-y-3" onClick={(e) => e.stopPropagation()}>
+                  {/* Click-outside-close backdrop */}
+                  <div className="fixed inset-0 z-[-1]" onClick={() => setSettingsOpen(false)} />
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold text-slate-300">⚙️ 游戏设置</div>
+                    <button onClick={() => setSettingsOpen(false)} className="text-slate-500 hover:text-slate-300 text-xs">✕</button>
+                  </div>
                   {/* Grid lines */}
                   <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
                     <span>网格线</span>
@@ -2644,7 +2727,7 @@ export default function SnakeWordGame() {
                       Word <span className="text-emerald-400">Snake</span>
                     </h2>
                     <p className="text-slate-400 text-sm text-center max-w-xs">
-                      吃掉单词，收集词汇！方向键/WASD控制，空格暂停
+                      吃掉单词，收集词汇！方向键/WASD控制，空格暂停，按 ? 查看帮助
                     </p>
 
                     {/* Difficulty selector on start screen */}
@@ -2754,6 +2837,32 @@ export default function SnakeWordGame() {
                     <div className="text-5xl">⏸️</div>
                     <h2 className="text-2xl font-bold text-slate-200">暂停</h2>
                     <p className="text-slate-400 text-sm">按空格键继续</p>
+                  </div>
+                )}
+
+                {/* Keyboard help overlay */}
+                {showHelp && (
+                  <div className="absolute inset-0 bg-slate-900/90 backdrop-blur-md rounded-lg flex flex-col items-center justify-center gap-3 p-6 z-50" onClick={() => setShowHelp(false)}>
+                    <h2 className="text-xl font-bold text-emerald-400 mb-2">⌨️ 快捷键</h2>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm w-full max-w-xs">
+                      <div className="text-slate-400 text-right">↑↓←→ / WASD</div><div className="text-white">方向控制</div>
+                      <div className="text-slate-400 text-right">空格</div><div className="text-white">暂停/继续</div>
+                      <div className="text-slate-400 text-right">?</div><div className="text-white">显示帮助</div>
+                      <div className="text-slate-400 text-right">Esc</div><div className="text-white">关闭面板</div>
+                    </div>
+                    <div className="border-t border-slate-700 w-full mt-2 pt-2">
+                      <h3 className="text-sm font-bold text-amber-400 mb-2">🎮 道具说明</h3>
+                      <div className="grid grid-cols-1 gap-1.5 text-xs">
+                        <div className="flex items-center gap-2"><span className="text-yellow-400">🏃</span><span className="text-slate-300">减速</span><span className="text-slate-500">- 蛇减速5秒</span></div>
+                        <div className="flex items-center gap-2"><span className="text-cyan-400">🛡️</span><span className="text-slate-300">护盾</span><span className="text-slate-500">- 抵挡一次碰撞</span></div>
+                        <div className="flex items-center gap-2"><span className="text-pink-400">🧲</span><span className="text-slate-300">磁铁</span><span className="text-slate-500">- 下一个单词3倍分</span></div>
+                        <div className="flex items-center gap-2"><span className="text-purple-400">💎</span><span className="text-slate-300">双倍</span><span className="text-slate-500">- 分数翻倍10秒</span></div>
+                        <div className="flex items-center gap-2"><span className="text-blue-400">❄️</span><span className="text-slate-300">冻结</span><span className="text-slate-500">- 蛇减速50% 5秒</span></div>
+                        <div className="flex items-center gap-2"><span className="text-slate-300">👻</span><span className="text-slate-300">穿墙</span><span className="text-slate-500">- 穿墙+穿身8秒</span></div>
+                        <div className="flex items-center gap-2"><span className="text-orange-400">✂️</span><span className="text-slate-300">缩短</span><span className="text-slate-500">- 蛇身缩短3格</span></div>
+                      </div>
+                    </div>
+                    <p className="text-slate-500 text-xs mt-1">点击任意处关闭</p>
                   </div>
                 )}
               </div>

@@ -1,5 +1,98 @@
 ---
-Task ID: 10
+Task ID: 11
+Agent: Main (Session Continuation - QA + Feature Enhancement)
+Task: QA test project, fix bugs, add ghost self-pass, moving obstacles, keyboard help overlay, and visual polish
+
+Work Log:
+- Read worklog.md - project had 10 prior tasks, file at 2999 lines
+- Ran `bun run lint` - passes with zero errors
+- QA tested with agent-browser: start screen, gameplay, help overlay, settings panel, mobile viewport - NO bugs found, NO errors
+- Implemented 6 new features + visual enhancements (file grew from 2999 to 3108 lines)
+
+New Features Added (6):
+
+1. Ghost Self-Pass (pass through own body)
+   - When ghost power-up is active, snake can pass through its own body segments without dying
+   - Previously ghost only allowed wall passing; now it also prevents self-collision death
+   - Tracks ghostWallPassCount for achievement on self-pass too
+   - Makes ghost power-up much more strategically valuable
+
+2. Moving Obstacles (hard + daily mode)
+   - New `movingObstacles` field in DIFFICULTY_CONFIG
+   - Hard mode: 2 moving obstacles (out of 4 total)
+   - Daily mode: 1 moving obstacle (out of 2 total)
+   - Obstacles oscillate back and forth using sin wave (range: 3 cells, speed: 0.03 rad/frame)
+   - Moving obstacles have distinct visual: pulsing red-orange color with red glow (shadowBlur 6)
+   - Direction arrow drawn on moving obstacles showing movement axis
+   - Cross-hatch stroke in lighter red tone
+   - Obstacle type updated: added moving, dx, dy, originX, originY, movePhase fields
+   - generateObstacles() now takes movingCount parameter
+
+3. Keyboard Help Overlay (? key)
+   - Press ? or / to toggle help overlay
+   - Press Escape to close help overlay and settings panel
+   - Beautiful semi-transparent overlay with two sections:
+     - ⌨️ 快捷键: Arrow keys/WASD, Space, ?, Esc
+     - 🎮 道具说明: All 7 power-up types with descriptions
+   - Click anywhere on overlay to dismiss
+   - New `showHelp` state variable
+   - Help overlay renders over the game canvas with z-50
+
+4. Help Button in Header (❓)
+   - New ❓ help button in the header bar, between skin selector and sound toggle
+   - Clicking opens the help overlay
+   - Same styling as sound toggle and settings buttons
+
+5. Settings Panel Click-Outside-to-Close
+   - Clicking outside the settings panel now closes it
+   - Fixed-position invisible backdrop div catches clicks
+   - Added ✕ close button in settings panel header
+   - stopPropagation on panel content to prevent accidental closes
+
+6. 2 New Achievements (total 21, was 19)
+   - 🤸 闪避大师 (dodge_master): Survive 60+ moves in hard mode
+   - 🧱 障碍克星 (obstacle_dodger): Score 200+ in a mode with obstacles
+
+Visual Enhancements:
+- Canvas help hint: subtle "按 ? 查看帮助" text at bottom-left during gameplay (20% opacity, 8px font)
+- Start screen subtitle: updated to mention "? 查看帮助"
+- Moving obstacles: pulsing red-orange with directional arrows, distinct from static gray obstacles
+- Settings panel: now has close button and click-outside behavior
+
+QA Verification:
+- Desktop: start screen, all 5 difficulties, help overlay with all power-up descriptions, settings close - all working
+- Gameplay: snake moves, words visible, help hint visible on canvas, no errors
+- Mobile (390x844): responsive layout, D-pad visible, help overlay works on touch, no overflow
+- Hard mode: moving obstacles visible with red glow and oscillating, static obstacles still gray
+- Lint: passes with zero errors
+- Dev server: compiles cleanly
+
+Stage Summary:
+- Project is stable with 35+ major features across 3108 lines of code
+- All new features verified working via agent-browser QA
+- No bugs found during QA
+- File grew from 2999 to 3108 lines (+109 lines)
+- 8 powerup types, 21 achievements, 5 difficulties, 6 skins
+- Moving obstacles add dynamic challenge to hard/daily modes
+- Ghost self-pass makes ghost power-up significantly more useful
+- Help overlay provides clear documentation for all controls and power-ups
+
+Unresolved/Risks:
+- Moving obstacle collision uses current frame position - at high speeds snake may skip over obstacle
+- Help overlay doesn't show on mobile (no ? key) - only accessible via ❓ button
+- Moving obstacles may overlap with word spawn positions briefly during oscillation
+- Settings panel backdrop is a fixed-position div - may not cover canvas area on all screen sizes
+- Obstacle movement speed (0.03) may need tuning based on gameplay feel
+
+Recommended Next Steps:
+- Add obstacle collision prediction warning (flash snake head when approaching moving obstacle)
+- Add power-up rarity weighting (ghost/shrink rarer than speed/magnet)
+- Add word chain bonus (consecutive alphabetical words get bonus points)
+- Add mobile help button in the game UI (not just header)
+- Add obstacle movement pattern variety (circular, diagonal)
+- Add sound effects for ghost (whoosh) and shrink (snip)
+- Add personal best badge across ALL difficulties on game over
+- Add difficulty-specific background music patterns
 Agent: Main (Session Continuation - QA + Feature Enhancement)
 Task: QA test project, fix bugs, add new power-ups, achievements, and visual enhancements
 
