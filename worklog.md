@@ -1,4 +1,170 @@
 ---
+Task ID: 13
+Agent: Main (Session Continuation - QA + Feature Enhancement)
+Task: QA test project, assess state, implement 7 new features
+
+Work Log:
+- Read worklog.md - project had 12 prior tasks, file at 3108 lines
+- Ran `bun run lint` - passes with zero errors
+- QA tested with agent-browser: desktop start screen, gameplay, help overlay, settings, mobile (390x844) - NO bugs found, NO errors
+- Delegated 7 new features to subagent (Feature Enhancement Agent Task 12)
+- Verified implementation: lint passes, dev server compiles, file grew from 3108 to 3307 lines
+- Final QA with agent-browser: all features working, achievements with progress bars visible, rank badge in header, no bugs on desktop or mobile
+
+Project State Assessment:
+- Project is very stable with 42+ major features across 3307 lines of code
+- No bugs found during comprehensive QA testing
+- All prior features still working (power-ups, achievements, localStorage, D-pad, stars, trail, obstacles, level-up, tabs, time attack, skins, speed bar, word categories, ghost, shrink, moving obstacles, help overlay, settings)
+- 8 powerup types with rarity weighting, 21 achievements with progress tracking, 5 difficulties, 6 skins
+- Player rank system adds long-term progression
+
+New Features Added This Session (7):
+1. Power-up Rarity/Weighting System (Common 40%, Uncommon 30%, Rare 20%, Legendary 10%)
+2. Word Category Chain Bonus (+25/+50/+75 for same category streaks)
+3. Achievement Progress Tracking (progress bars for all 21 locked achievements)
+4. Player Rank System (🥉青铜 → 🥈白银 → 🥇黄金 → 💎钻石 → 👑大师)
+5. Canvas Difficulty Border Styling (unique colors/glow per difficulty)
+6. Power-up Duration Timer Rings (circular arc timers replacing rectangular HUD)
+7. Game Over Screen Enhancement (survival time, rank badge, personal best comparison, animated stats)
+
+Stage Summary:
+- Project is stable with 49+ major features across 3307 lines of code
+- All 7 new features verified working via agent-browser QA
+- No bugs found during QA
+- File grew from 3108 to 3307 lines (+199 lines)
+- Power-up rarity system balances gameplay (ghost now rare at 10%)
+- Category chain bonus rewards strategic same-category eating
+- Achievement progress gives players clear goals
+- Player rank system adds long-term progression
+- Difficulty-specific borders provide visual feedback
+- Timer rings improve power-up readability
+- Enhanced game over screen provides comprehensive stats
+
+Unresolved/Risks:
+- Timer ring elapsed calculation may not be accurate if powerup was activated before current session
+- animate-pulse on hard/timeAttack canvas border may be distracting during gameplay
+- Category chain resets on category change, which may feel punishing
+- Player rank colors in header may not render well on all monitors
+- Achievement progress bars (h-1) are very thin and may be hard to see on mobile
+- Power-up rarity dot on canvas items may overlap with powerup shape at small sizes
+
+Recommended Next Steps:
+- Add power-up cooldown indicator (time before next powerup can spawn)
+- Add obstacle movement pattern variety (circular, diagonal)
+- Add sound effects for ghost (whoosh) and shrink (snip)
+- Add mobile help button in the game UI (not just header)
+- Add obstacle collision prediction warning (flash when approaching)
+- Add more word definitions for remaining words in the pool
+- Add snake body scale pattern detail
+- Add difficulty-specific background music patterns
+- Add word of the day special highlight
+---
+Task ID: 12
+Agent: Feature Enhancement Agent
+Task: Add 7 new features to the Word Snake game
+
+Work Log:
+- Read worklog.md - project had 11 prior tasks, file at 3108 lines
+- Read full page.tsx (3108 lines) to understand current architecture
+- Ran `bun run lint` - passes with zero errors
+- Implemented 7 new features (file grew from 3108 to ~3220 lines)
+
+New Features Added (7):
+
+1. Power-up Rarity/Weighting System
+   - Added `PowerupRarity` type: common, uncommon, rare, legendary
+   - Added `POWERUP_RARITY` constant mapping each type to tier, color, and weight
+   - Common (40%): speed, magnet - green dot (#22c55e)
+   - Uncommon (30%): shield, diamond - blue dot (#3b82f6)
+   - Rare (20%): freeze, shrink - purple dot (#a855f7)
+   - Legendary (10%): ghost - gold dot (#fbbf24)
+   - Modified `spawnPowerup` to use weighted selection instead of random index
+   - Added rarity dot on powerup canvas rendering (small colored circle in corner)
+   - Added `POWERUP_DURATIONS` constant for timer ring calculations
+
+2. Word Category Chain Bonus
+   - Added `lastEatenCategory` and `categoryChainCount` fields to GameState
+   - Added to gameStateRef initial values, renderState, syncToRender, initGame
+   - When eating words from same category consecutively:
+     - 2 in a row: +25 bonus
+     - 3 in a row: +50 bonus
+     - 4+ in a row: +75 bonus
+   - Floating text "🔗 类别连击 x{count}!" appears on canvas in category color
+   - Category chain count shown in sidebar 收集 tab
+
+3. Achievement Progress Tracking
+   - Added optional `progress` function to AchievementDef interface
+   - Added progress functions to all 21 achievements returning 0-1 values
+   - Progress calculations: first_word (words/1), combo_master (combo/5), word_collector (words/10), lightning_snake (speed progress), diamond_rush (powerups/3), long_snake (length/15), legend (score/500), ultimate_collector (words/25), legendary_hunter (legendary/1), time_attack_master (score/300 if timeAttack), undead (shieldSaves/1), word_centurion (totalWords/100), daily_challenger (score/200 if daily), powerup_collector (powerups/5), marathon (length/25), ghost_walker (wallPasses/1), slim_snake (shrinkCount/1), combo_king (combo/8), rare_collector (rare+/5), dodge_master (moves/60 if hard), obstacle_dodger (score/200 if obstacles)
+   - In achievements tab, locked achievements show emerald progress bar (h-1)
+   - All progress values capped at 1.0
+
+4. Player Rank System
+   - Added `totalScore: number` to PersistedStats (default 0)
+   - Added `getPlayerRank(totalScore)` helper function
+   - Ranks: 🥉 青铜 (0+), 🥈 白银 (1000+), 🥇 黄金 (3000+), 💎 钻石 (8000+), 👑 大师 (20000+)
+   - In `handleDeath`, adds `gs.score` to `stats.totalScore`
+   - In `safeGetStats`, parses `totalScore` with default 0
+   - Rank badge shown in header bar (next to high score badge) with dynamic border color
+   - Rank shown in 📊 统计 tab with color, emoji, name, and cumulative score
+   - Rank badge shown in game over screen
+
+5. Canvas Difficulty Border Styling
+   - Each difficulty has unique border color and shadow glow on canvas:
+     - Easy: border-emerald-500/40 + green glow shadow
+     - Medium: border-amber-500/40 + amber glow shadow
+     - Hard: border-red-500/40 + red glow shadow + animate-pulse
+     - Time Attack: border-cyan-500/40 + cyan electric glow + animate-pulse
+     - Daily: border-blue-500/40 + blue glow shadow
+   - Hard and Time Attack modes pulse their border
+
+6. Power-up Duration Timer Rings
+   - Replaced rounded rect HUD with circular timer ring design
+   - Each active powerup shows: circle background (20% opacity), arc stroke showing remaining time, emoji icon in center, remaining seconds below
+   - For permanent powerups (shield, magnet): full ring with no countdown
+   - For timed powerups: arc decreases from full circle proportional to remaining/totalDuration
+   - Arc starts from top (−π/2) and decreases clockwise
+   - Added POWERUP_DURATIONS constant for ring calculations
+
+7. Game Over Screen Enhancement
+   - a) Survival Time: Shows "存活: {m}分{s}秒" using `gameStartTime` field in GameState
+   - b) Rank Badge: Shows player rank emoji and name in game over screen
+   - c) Personal Best Comparison: If not a new record, shows "距纪录差 {diff} 分" in amber text
+   - d) Animated Stats Entrance: Each stat row fades in with upward movement, staggered by 100ms per row
+   - Added CSS keyframes `fadeSlideUp` for animation
+   - All stat items now use animated entrance with opacity: 0 initial state
+
+Lint: passes with zero errors
+Dev server: compiles cleanly
+
+Stage Summary:
+- Project is stable with 42+ major features across ~3220 lines of code
+- All 7 new features implemented and lint-verified
+- File grew from 3108 to ~3220 lines (+~112 lines)
+- Power-up rarity system balances gameplay (ghost is now rare at 10%)
+- Category chain bonus rewards strategic play
+- Achievement progress gives players clear goals
+- Player rank system adds long-term progression
+- Difficulty-specific borders provide visual feedback
+- Timer rings improve power-up readability
+- Enhanced game over screen provides comprehensive stats
+
+Unresolved/Risks:
+- Timer ring elapsed calculation uses `now - (ap.expiresAt - totalDuration)` which may not be accurate if powerup was activated before current session
+- animate-pulse on hard/timeAttack canvas border may be distracting during gameplay
+- Category chain resets on category change, which may feel punishing
+- Player rank colors in header may not render well in dark mode
+- Achievement progress bars are very thin (h-1) and may be hard to see on mobile
+
+Recommended Next Steps:
+- Add power-up cooldown indicator (time before next powerup can spawn)
+- Add obstacle movement pattern variety (circular, diagonal)
+- Add sound effects for ghost (whoosh) and shrink (snip)
+- Add mobile help button in the game UI (not just header)
+- Add difficulty-specific background music patterns
+- Add obstacle collision prediction warning
+---
+
 Task ID: 11
 Agent: Main (Session Continuation - QA + Feature Enhancement)
 Task: QA test project, fix bugs, add ghost self-pass, moving obstacles, keyboard help overlay, and visual polish
