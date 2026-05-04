@@ -6,47 +6,159 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
+import { Progress } from '@/components/ui/progress'
 
-// Word pool for the game
-const WORD_POOL = [
+// ========================
+// WORD POOL
+// ========================
+const WORD_POOL_EASY = [
+  'Cat', 'Dog', 'Sun', 'Run', 'Eat', 'Big', 'Red', 'Fly', 'Hot', 'Ice',
+  'Sky', 'Box', 'Cup', 'Hat', 'Key', 'Map', 'Pen', 'Top', 'Win', 'Zoo',
+]
+const WORD_POOL_MEDIUM = [
   'Hello', 'World', 'Apple', 'Green', 'Light', 'Dream', 'Star', 'Moon',
   'Fire', 'Wind', 'Rain', 'Snow', 'Ocean', 'River', 'Lake', 'Hill',
   'Cloud', 'Bird', 'Fish', 'Tree', 'Rose', 'Gold', 'Silver', 'Ruby',
-  'Jade', 'Amber', 'Coral', 'Pearl', 'Opal', 'Ivory', 'Ebony', 'Maple',
-  'Cedar', 'Birch', 'Willow', 'Pine', 'Iris', 'Lily', 'Daisy', 'Tulip',
-  'Orchid', 'Lotus', 'Violet', 'Honey', 'Sugar', 'Spice', 'Mint', 'Sage',
-  'Basil', 'Thyme', 'Echo', 'Nova', 'Blaze', 'Frost', 'Storm', 'Spark',
-  'Glow', 'Shade', 'Dusk', 'Dawn', 'Zen', 'Aura', 'Flux', 'Pulse',
-  'Prism', 'Helix', 'Orbit', 'Comet', 'Neon', 'Pixel', 'Byte', 'Code',
-  'Data', 'Link', 'Mesh', 'Grid', 'Loop', 'Node', 'Path', 'Wave',
-  'Edge', 'Core', 'Seed', 'Leaf', 'Bloom', 'Vine', 'Fern', 'Moss',
-  'Reed', 'Shell', 'Tide', 'Cove', 'Bay', 'Peak', 'Ridge', 'Dew',
+  'Jade', 'Amber', 'Coral', 'Pearl', 'Opal', 'Ivory',
+]
+const WORD_POOL_HARD = [
+  'Crystal', 'Phoenix', 'Thunder', 'Whisper', 'Eclipse', 'Harmony', 'Destiny',
+  'Mystery', 'Galaxy', 'Voyage', 'Labyrinth', 'Serenity', 'Crimson', 'Aurora',
+  'Cascade', 'Ember', 'Zenith', 'Cascade', 'Ethereal', 'Luminous',
 ]
 
-// Game constants
+// ========================
+// DIFFICULTY CONFIG
+// ========================
+type Difficulty = 'easy' | 'medium' | 'hard'
+const DIFFICULTY_CONFIG: Record<Difficulty, {
+  label: string; emoji: string; speed: number; minSpeed: number; speedInc: number; wordCount: number; wordPool: string[]; graceMoves: number
+}> = {
+  easy:   { label: '简单', emoji: '🟢', speed: 280, minSpeed: 110, speedInc: 1, wordCount: 4, wordPool: WORD_POOL_EASY, graceMoves: 5 },
+  medium: { label: '普通', emoji: '🟡', speed: 220, minSpeed: 80,  speedInc: 2, wordCount: 3, wordPool: WORD_POOL_MEDIUM, graceMoves: 3 },
+  hard:   { label: '困难', emoji: '🔴', speed: 150, minSpeed: 55,  speedInc: 3, wordCount: 2, wordPool: WORD_POOL_HARD, graceMoves: 0 },
+}
+
+// ========================
+// GAME CONSTANTS
+// ========================
 const CELL_SIZE = 24
 const GRID_COLS = 22
 const GRID_ROWS = 22
 const CANVAS_WIDTH = GRID_COLS * CELL_SIZE
 const CANVAS_HEIGHT = GRID_ROWS * CELL_SIZE
-const INITIAL_SPEED = 200
-const SPEED_INCREMENT = 2
-const MIN_SPEED = 70
 
 type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'
 type Position = { x: number; y: number }
-type FloatingText = { text: string; x: number; y: number; age: number; color: string }
-
+type FloatingText = { text: string; x: number; y: number; age: number; color: string; size?: number }
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; maxLife: number; color: string; size: number }
 type WordItem = { word: string; position: Position; id: number }
 
-// Color palette for word items
 const WORD_COLORS = [
   '#f97316', '#eab308', '#22c55e', '#06b6d4', '#8b5cf6',
   '#ec4899', '#f43f5e', '#14b8a6', '#a855f7', '#6366f1',
 ]
 
-function getRandomWord(): string {
-  return WORD_POOL[Math.floor(Math.random() * WORD_POOL.length)]
+// ========================
+// SOUND SYSTEM
+// ========================
+class SoundEngine {
+  private ctx: AudioContext | null = null
+  private enabled = true
+
+  private getCtx(): AudioContext | null {
+    if (!this.ctx) {
+      try { this.ctx = new AudioContext() } catch { return null }
+    }
+    return this.ctx
+  }
+
+  toggle() { this.enabled = !this.enabled; return this.enabled }
+  isOn() { return this.enabled }
+
+  playEat() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.connect(gain); gain.connect(ctx.destination)
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(523, ctx.currentTime)
+    osc.frequency.exponentialRampToValueAtTime(1047, ctx.currentTime + 0.1)
+    gain.gain.setValueAtTime(0.15, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2)
+    osc.start(ctx.currentTime)
+    osc.stop(ctx.currentTime + 0.2)
+  }
+
+  playCombo() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    const notes = [659, 784, 988]
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.connect(gain); gain.connect(ctx.destination)
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.08)
+      gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.08)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.08 + 0.15)
+      osc.start(ctx.currentTime + i * 0.08)
+      osc.stop(ctx.currentTime + i * 0.08 + 0.15)
+    })
+  }
+
+  playDie() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.connect(gain); gain.connect(ctx.destination)
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(300, ctx.currentTime)
+    osc.frequency.exponentialRampToValueAtTime(50, ctx.currentTime + 0.5)
+    gain.gain.setValueAtTime(0.12, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5)
+    osc.start(ctx.currentTime)
+    osc.stop(ctx.currentTime + 0.5)
+  }
+
+  playCountdown() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.connect(gain); gain.connect(ctx.destination)
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(440, ctx.currentTime)
+    gain.gain.setValueAtTime(0.1, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15)
+    osc.start(ctx.currentTime)
+    osc.stop(ctx.currentTime + 0.15)
+  }
+
+  playGo() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.connect(gain); gain.connect(ctx.destination)
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(880, ctx.currentTime)
+    gain.gain.setValueAtTime(0.15, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3)
+    osc.start(ctx.currentTime)
+    osc.stop(ctx.currentTime + 0.3)
+  }
+}
+
+const soundEngine = new SoundEngine()
+
+// ========================
+// HELPER FUNCTIONS
+// ========================
+function getRandomWord(pool: string[]): string {
+  return pool[Math.floor(Math.random() * pool.length)]
 }
 
 function getRandomPosition(snake: Position[], existingWords: WordItem[]): Position {
@@ -66,7 +178,9 @@ function getRandomPosition(snake: Position[], existingWords: WordItem[]): Positi
   return pos
 }
 
-// Game state type for the ref-based approach
+// ========================
+// GAME STATE TYPE
+// ========================
 interface GameState {
   snake: Position[]
   words: WordItem[]
@@ -81,35 +195,51 @@ interface GameState {
   highScore: number
   wordIdCounter: number
   floatingTexts: FloatingText[]
-  gameTime: number
+  particles: Particle[]
+  combo: number
+  comboTimer: number
+  longestWord: string
+  difficulty: Difficulty
+  moveCount: number
+  wordsEatenThisSession: number
+  graceMovesLeft: number
 }
 
+// ========================
+// MAIN COMPONENT
+// ========================
 export default function SnakeWordGame() {
-  // Ref-based game state (source of truth)
   const gameStateRef = useRef<GameState>({
-    snake: [{ x: 5, y: 11 }],
+    snake: [{ x: 11, y: 11 }],
     words: [],
     collectedWords: [],
     direction: 'RIGHT',
     nextDirection: 'RIGHT',
     score: 0,
-    speed: INITIAL_SPEED,
+    speed: 200,
     isPlaying: false,
     isGameOver: false,
     isPaused: false,
     highScore: 0,
     wordIdCounter: 0,
     floatingTexts: [],
-    gameTime: 0,
+    particles: [],
+    combo: 0,
+    comboTimer: 0,
+    longestWord: '',
+    difficulty: 'medium',
+    moveCount: 0,
+    wordsEatenThisSession: 0,
+    graceMovesLeft: 0,
   })
 
   const gameLoopRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const animFrameRef = useRef<number>(0)
+  const soundEnabledRef = useRef(true)
 
-  // React state for rendering (synced from ref)
   const [renderState, setRenderState] = useState({
-    snake: [{ x: 5, y: 11 }] as Position[],
+    snake: [{ x: 11, y: 11 }] as Position[],
     words: [] as WordItem[],
     collectedWords: [] as string[],
     score: 0,
@@ -117,10 +247,16 @@ export default function SnakeWordGame() {
     isGameOver: false,
     isPaused: false,
     highScore: 0,
-    speed: INITIAL_SPEED,
+    speed: 200,
+    combo: 0,
+    comboTimer: 30,
+    longestWord: '',
+    difficulty: 'medium' as Difficulty,
+    moveCount: 0,
+    wordsEatenThisSession: 0,
+    soundEnabled: true,
   })
 
-  // Sync ref state to React state for rendering
   const syncToRender = useCallback(() => {
     const gs = gameStateRef.current
     setRenderState({
@@ -133,31 +269,57 @@ export default function SnakeWordGame() {
       isPaused: gs.isPaused,
       highScore: gs.highScore,
       speed: gs.speed,
+      combo: gs.combo,
+      comboTimer: gs.comboTimer,
+      longestWord: gs.longestWord,
+      difficulty: gs.difficulty,
+      moveCount: gs.moveCount,
+      wordsEatenThisSession: gs.wordsEatenThisSession,
+      soundEnabled: soundEnabledRef.current,
     })
   }, [])
 
-  // Spawn a new word
+  // Spawn a word
   const spawnWord = useCallback((snake: Position[], existingWords: WordItem[]): WordItem => {
     const gs = gameStateRef.current
+    const config = DIFFICULTY_CONFIG[gs.difficulty]
     const id = ++gs.wordIdCounter
     const position = getRandomPosition(snake, existingWords)
-    const word = getRandomWord()
+    const word = getRandomWord(config.wordPool)
     return { word, position, id }
+  }, [])
+
+  // Spawn particles
+  const spawnParticles = useCallback((x: number, y: number, color: string, count: number) => {
+    const gs = gameStateRef.current
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5
+      const speed = 1 + Math.random() * 3
+      gs.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 40 + Math.random() * 20,
+        maxLife: 60,
+        color,
+        size: 2 + Math.random() * 3,
+      })
+    }
   }, [])
 
   // Initialize / reset game
   const initGame = useCallback(() => {
     const gs = gameStateRef.current
-    // Save high score before resetting
     gs.highScore = Math.max(gs.highScore, gs.score)
+    const config = DIFFICULTY_CONFIG[gs.difficulty]
 
     const initialSnake = [
-      { x: 5, y: 11 },
-      { x: 4, y: 11 },
-      { x: 3, y: 11 },
+      { x: 11, y: 11 },
+      { x: 10, y: 11 },
+      { x: 9, y: 11 },
     ]
     const wordList: WordItem[] = []
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < config.wordCount; i++) {
       wordList.push(spawnWord(initialSnake, wordList))
     }
 
@@ -167,14 +329,22 @@ export default function SnakeWordGame() {
     gs.direction = 'RIGHT'
     gs.nextDirection = 'RIGHT'
     gs.score = 0
-    gs.speed = INITIAL_SPEED
+    gs.speed = config.speed
     gs.isGameOver = false
     gs.isPaused = false
     gs.floatingTexts = []
-    gs.gameTime = 0
+    gs.particles = []
+    gs.combo = 0
+    gs.comboTimer = 0
+    gs.longestWord = ''
+    gs.moveCount = 0
+    gs.wordsEatenThisSession = 0
+    gs.graceMovesLeft = config.graceMoves
   }, [spawnWord])
 
-  // Draw game on canvas
+  // ========================
+  // DRAW GAME
+  // ========================
   const drawGame = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -182,12 +352,12 @@ export default function SnakeWordGame() {
     if (!ctx) return
     const gs = gameStateRef.current
 
-    // Clear canvas
+    // Clear
     ctx.fillStyle = '#0f172a'
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
 
-    // Draw subtle grid
-    ctx.strokeStyle = 'rgba(51, 65, 85, 0.3)'
+    // Grid
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.2)'
     ctx.lineWidth = 0.5
     for (let x = 0; x <= GRID_COLS; x++) {
       ctx.beginPath()
@@ -217,10 +387,9 @@ export default function SnakeWordGame() {
       const rh = CELL_SIZE
       const r = 5
 
-      // Glow effect
+      // Glow
       ctx.shadowColor = color
-      ctx.shadowBlur = 8
-
+      ctx.shadowBlur = 10
       ctx.fillStyle = color + '30'
       ctx.strokeStyle = color
       ctx.lineWidth = 1.5
@@ -237,7 +406,6 @@ export default function SnakeWordGame() {
       ctx.closePath()
       ctx.fill()
       ctx.stroke()
-
       ctx.shadowBlur = 0
 
       ctx.fillStyle = '#ffffff'
@@ -254,17 +422,21 @@ export default function SnakeWordGame() {
       const py = segment.y * CELL_SIZE
 
       if (index === 0) {
-        // Head with gradient
+        // Head glow
+        ctx.shadowColor = '#4ade80'
+        ctx.shadowBlur = 12
+
         const gradient = ctx.createRadialGradient(
           px + CELL_SIZE / 2, py + CELL_SIZE / 2, 2,
           px + CELL_SIZE / 2, py + CELL_SIZE / 2, CELL_SIZE / 2
         )
-        gradient.addColorStop(0, '#4ade80')
+        gradient.addColorStop(0, '#86efac')
         gradient.addColorStop(1, '#16a34a')
         ctx.fillStyle = gradient
         ctx.beginPath()
         ctx.roundRect(px + 1, py + 1, CELL_SIZE - 2, CELL_SIZE - 2, 6)
         ctx.fill()
+        ctx.shadowBlur = 0
 
         // Eyes
         ctx.fillStyle = '#ffffff'
@@ -273,10 +445,9 @@ export default function SnakeWordGame() {
         let eye1y = py + CELL_SIZE / 2
         let eye2x = px + CELL_SIZE / 2
         let eye2y = py + CELL_SIZE / 2
-
-        if (dir === 'UP') { eye1x -= 4; eye2x += 4; eye1y -= 4; eye2y -= 4; }
-        if (dir === 'DOWN') { eye1x -= 4; eye2x += 4; eye1y += 4; eye2y += 4; }
-        if (dir === 'LEFT') { eye1x -= 4; eye2x -= 4; eye1y -= 4; eye2y += 4; }
+        if (dir === 'UP')    { eye1x -= 4; eye2x += 4; eye1y -= 4; eye2y -= 4; }
+        if (dir === 'DOWN')  { eye1x -= 4; eye2x += 4; eye1y += 4; eye2y += 4; }
+        if (dir === 'LEFT')  { eye1x -= 4; eye2x -= 4; eye1y -= 4; eye2y += 4; }
         if (dir === 'RIGHT') { eye1x += 4; eye2x += 4; eye1y -= 4; eye2y += 4; }
 
         ctx.beginPath()
@@ -288,16 +459,16 @@ export default function SnakeWordGame() {
 
         // Pupils
         ctx.fillStyle = '#0f172a'
-        const pupilOffsetX = dir === 'RIGHT' ? 1 : dir === 'LEFT' ? -1 : 0
-        const pupilOffsetY = dir === 'DOWN' ? 1 : dir === 'UP' ? -1 : 0
+        const pox = dir === 'RIGHT' ? 1 : dir === 'LEFT' ? -1 : 0
+        const poy = dir === 'DOWN' ? 1 : dir === 'UP' ? -1 : 0
         ctx.beginPath()
-        ctx.arc(eye1x + pupilOffsetX, eye1y + pupilOffsetY, 1.5, 0, Math.PI * 2)
+        ctx.arc(eye1x + pox, eye1y + poy, 1.5, 0, Math.PI * 2)
         ctx.fill()
         ctx.beginPath()
-        ctx.arc(eye2x + pupilOffsetX, eye2y + pupilOffsetY, 1.5, 0, Math.PI * 2)
+        ctx.arc(eye2x + pox, eye2y + poy, 1.5, 0, Math.PI * 2)
         ctx.fill()
       } else {
-        // Body segments with color gradient
+        // Body with gradient
         const t = index / snake.length
         const cr = Math.round(74 - t * 30)
         const cg = Math.round(222 - t * 60)
@@ -315,41 +486,90 @@ export default function SnakeWordGame() {
       }
     })
 
-    // Draw floating score texts
+    // Draw particles
+    gs.particles = gs.particles.filter(p => p.life > 0)
+    gs.particles.forEach(p => {
+      p.x += p.vx
+      p.y += p.vy
+      p.vy += 0.05 // gravity
+      p.life -= 1
+      const alpha = Math.max(0, p.life / p.maxLife)
+      ctx.fillStyle = p.color + Math.round(alpha * 255).toString(16).padStart(2, '0')
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2)
+      ctx.fill()
+    })
+
+    // Draw floating texts
     gs.floatingTexts = gs.floatingTexts.filter(ft => ft.age < 60)
     gs.floatingTexts.forEach(ft => {
       ft.age += 1
       ft.y -= 0.8
       const alpha = Math.max(0, 1 - ft.age / 60)
+      const scale = ft.age < 10 ? 1 + (10 - ft.age) * 0.02 : 1
+      ctx.save()
+      ctx.translate(ft.x, ft.y)
+      ctx.scale(scale, scale)
       ctx.fillStyle = ft.color + Math.round(alpha * 255).toString(16).padStart(2, '0')
-      ctx.font = 'bold 14px "Geist Sans", sans-serif'
+      ctx.font = `bold ${ft.size || 14}px "Geist Sans", sans-serif`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText(ft.text, ft.x, ft.y)
+      ctx.fillText(ft.text, 0, 0)
+      ctx.restore()
     })
 
-    // Draw score on canvas (top-left corner)
+    // HUD on canvas
     if (gs.isPlaying || gs.isGameOver) {
+      // Score
       ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
       ctx.beginPath()
-      ctx.roundRect(8, 8, 100, 28, 6)
+      ctx.roundRect(8, 8, 110, 28, 6)
       ctx.fill()
       ctx.fillStyle = '#eab308'
       ctx.font = 'bold 14px "Geist Sans", sans-serif'
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.fillText(`⭐ ${gs.score}`, 16, 22)
+
+      // Combo
+      if (gs.combo >= 2) {
+        ctx.fillStyle = 'rgba(139, 92, 246, 0.5)'
+        ctx.beginPath()
+        ctx.roundRect(CANVAS_WIDTH - 100, 8, 92, 28, 6)
+        ctx.fill()
+        ctx.fillStyle = '#c4b5fd'
+        ctx.font = 'bold 14px "Geist Sans", sans-serif'
+        ctx.textAlign = 'right'
+        ctx.fillText(`🔥 x${gs.combo}`, CANVAS_WIDTH - 16, 22)
+      }
+
+      // Snake length indicator
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+      ctx.beginPath()
+      ctx.roundRect(8, 42, 80, 22, 4)
+      ctx.fill()
+      ctx.fillStyle = '#86efac'
+      ctx.font = '11px "Geist Sans", sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText(`🐍 ${gs.snake.length} 格`, 16, 53)
     }
   }, [])
 
-  // Game step - all state changes in one place (ref-based)
+  // ========================
+  // GAME STEP
+  // ========================
   const gameStep = useCallback(() => {
     const gs = gameStateRef.current
-
     if (!gs.isPlaying || gs.isPaused || gs.isGameOver) return
 
-    // Apply direction
     gs.direction = gs.nextDirection
+    gs.moveCount += 1
+
+    // Decrease combo timer
+    if (gs.comboTimer > 0) {
+      gs.comboTimer -= 1
+      if (gs.comboTimer <= 0) gs.combo = 0
+    }
 
     const head = { ...gs.snake[0] }
     switch (gs.direction) {
@@ -359,13 +579,23 @@ export default function SnakeWordGame() {
       case 'RIGHT': head.x += 1; break
     }
 
-    // Wall collision
+    // Wall collision (with grace period)
     if (head.x < 0 || head.x >= GRID_COLS || head.y < 0 || head.y >= GRID_ROWS) {
-      gs.isPlaying = false
-      gs.isGameOver = true
-      gs.highScore = Math.max(gs.highScore, gs.score)
-      syncToRender()
-      return
+      if (gs.graceMovesLeft > 0) {
+        // Grace period: wrap around instead of dying
+        if (head.x < 0) head.x = GRID_COLS - 1
+        if (head.x >= GRID_COLS) head.x = 0
+        if (head.y < 0) head.y = GRID_ROWS - 1
+        if (head.y >= GRID_ROWS) head.y = 0
+        gs.graceMovesLeft -= 1
+      } else {
+        gs.isPlaying = false
+        gs.isGameOver = true
+        gs.highScore = Math.max(gs.highScore, gs.score)
+        soundEngine.playDie()
+        syncToRender()
+        return
+      }
     }
 
     // Self collision
@@ -373,12 +603,13 @@ export default function SnakeWordGame() {
       gs.isPlaying = false
       gs.isGameOver = true
       gs.highScore = Math.max(gs.highScore, gs.score)
+      soundEngine.playDie()
       syncToRender()
       return
     }
 
-    // Add new head
     const newSnake = [head, ...gs.snake]
+    const config = DIFFICULTY_CONFIG[gs.difficulty]
 
     // Check word collision
     const eatenWordIndex = gs.words.findIndex(
@@ -387,36 +618,64 @@ export default function SnakeWordGame() {
 
     if (eatenWordIndex >= 0) {
       const eatenWord = gs.words[eatenWordIndex]
-      // Collect word and increase score
       gs.collectedWords = [...gs.collectedWords, eatenWord.word]
-      const points = eatenWord.word.length * 10
-      gs.score += points
-      gs.speed = Math.max(gs.speed - SPEED_INCREMENT, MIN_SPEED)
+      gs.wordsEatenThisSession += 1
 
-      // Add floating score text
+      // Combo system
+      gs.combo += 1
+      gs.comboTimer = 30 // ~5 seconds at normal speed
+      const comboMultiplier = Math.min(gs.combo, 5)
+      const basePoints = eatenWord.word.length * 10
+      const points = basePoints * comboMultiplier
+      gs.score += points
+
+      // Track longest word
+      if (eatenWord.word.length > gs.longestWord.length) {
+        gs.longestWord = eatenWord.word
+      }
+
+      gs.speed = Math.max(gs.speed - config.speedInc, config.minSpeed)
+
+      // Visual feedback
+      const wordColor = WORD_COLORS[gs.words.indexOf(eatenWord) % WORD_COLORS.length]
       gs.floatingTexts.push({
-        text: `+${points} ${eatenWord.word}`,
+        text: `+${points} ${eatenWord.word}${comboMultiplier > 1 ? ` x${comboMultiplier}` : ''}`,
         x: head.x * CELL_SIZE + CELL_SIZE / 2,
         y: head.y * CELL_SIZE,
         age: 0,
-        color: WORD_COLORS[gs.words.indexOf(eatenWord) % WORD_COLORS.length],
+        color: comboMultiplier >= 3 ? '#fbbf24' : wordColor,
+        size: comboMultiplier >= 3 ? 18 : 14,
       })
 
-      // Remove eaten word and spawn new one
+      // Particles!
+      spawnParticles(
+        head.x * CELL_SIZE + CELL_SIZE / 2,
+        head.y * CELL_SIZE + CELL_SIZE / 2,
+        wordColor,
+        8 + comboMultiplier * 4
+      )
+
+      // Sound
+      if (gs.combo >= 3) {
+        soundEngine.playCombo()
+      } else {
+        soundEngine.playEat()
+      }
+
+      // Remove and respawn word
       const remaining = gs.words.filter((_, i) => i !== eatenWordIndex)
       const newWord = spawnWord(newSnake, remaining)
       gs.words = [...remaining, newWord]
-      gs.snake = newSnake // Snake grows (no pop)
+      gs.snake = newSnake
     } else {
-      // No word eaten, remove tail
       newSnake.pop()
       gs.snake = newSnake
     }
 
     syncToRender()
-  }, [spawnWord, syncToRender])
+  }, [spawnWord, spawnParticles, syncToRender])
 
-  // Render loop using requestAnimationFrame for smooth canvas drawing
+  // Render loop
   useEffect(() => {
     let running = true
     const render = () => {
@@ -425,56 +684,43 @@ export default function SnakeWordGame() {
       animFrameRef.current = requestAnimationFrame(render)
     }
     animFrameRef.current = requestAnimationFrame(render)
-    return () => {
-      running = false
-      cancelAnimationFrame(animFrameRef.current)
-    }
+    return () => { running = false; cancelAnimationFrame(animFrameRef.current) }
   }, [drawGame])
 
-  // Game loop using setTimeout (for game tick speed)
+  // Game loop
   useEffect(() => {
     const tick = () => {
-      if (gameStateRef.current.isPlaying &&
-          !gameStateRef.current.isPaused &&
-          !gameStateRef.current.isGameOver) {
+      if (gameStateRef.current.isPlaying && !gameStateRef.current.isPaused && !gameStateRef.current.isGameOver) {
         gameStep()
         gameLoopRef.current = setTimeout(tick, gameStateRef.current.speed)
       } else {
         gameLoopRef.current = null
       }
     }
-
-    // Watch for isPlaying changes
     const interval = setInterval(() => {
       const gs = gameStateRef.current
       if (gs.isPlaying && !gs.isPaused && !gs.isGameOver && !gameLoopRef.current) {
         gameLoopRef.current = setTimeout(tick, gs.speed)
       }
     }, 100)
-
     return () => {
       clearInterval(interval)
-      if (gameLoopRef.current) {
-        clearTimeout(gameLoopRef.current)
-        gameLoopRef.current = null
-      }
+      if (gameLoopRef.current) { clearTimeout(gameLoopRef.current); gameLoopRef.current = null }
     }
   }, [gameStep])
 
-  // Countdown state
+  // ========================
+  // COUNTDOWN & START
+  // ========================
   const [countdown, setCountdown] = useState(0)
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const startGame = useCallback(() => {
-    // Clear any existing countdown
-    if (countdownRef.current) {
-      clearInterval(countdownRef.current)
-      countdownRef.current = null
-    }
+    if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null }
     initGame()
     syncToRender()
-    // Start countdown
     setCountdown(3)
+    soundEngine.playCountdown()
     let count = 3
     countdownRef.current = setInterval(() => {
       count -= 1
@@ -484,83 +730,56 @@ export default function SnakeWordGame() {
         setCountdown(0)
         gameStateRef.current.isPlaying = true
         syncToRender()
+        soundEngine.playGo()
       } else {
         setCountdown(count)
+        soundEngine.playCountdown()
       }
     }, 800)
   }, [initGame, syncToRender])
 
-  // Keyboard controls
+  // ========================
+  // KEYBOARD CONTROLS
+  // ========================
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', ' '].includes(e.key)) {
         e.preventDefault()
       }
-
       const gs = gameStateRef.current
-
       if (e.key === ' ') {
-        if (gs.isGameOver || !gs.isPlaying) {
-          startGame()
-          return
-        } else {
+        if (gs.isGameOver || !gs.isPlaying) { startGame(); return }
+        else {
           gs.isPaused = !gs.isPaused
-          if (!gs.isPaused) {
-            // Resume game loop
-            if (gameLoopRef.current) clearTimeout(gameLoopRef.current)
-            gameLoopRef.current = null
-          }
+          if (!gs.isPaused && gameLoopRef.current) { clearTimeout(gameLoopRef.current); gameLoopRef.current = null }
           syncToRender()
         }
         return
       }
-
       const current = gs.direction
       switch (e.key) {
-        case 'ArrowUp':
-        case 'w':
-        case 'W':
-          if (current !== 'DOWN') gs.nextDirection = 'UP'
-          break
-        case 'ArrowDown':
-        case 's':
-        case 'S':
-          if (current !== 'UP') gs.nextDirection = 'DOWN'
-          break
-        case 'ArrowLeft':
-        case 'a':
-        case 'A':
-          if (current !== 'RIGHT') gs.nextDirection = 'LEFT'
-          break
-        case 'ArrowRight':
-        case 'd':
-        case 'D':
-          if (current !== 'LEFT') gs.nextDirection = 'RIGHT'
-          break
+        case 'ArrowUp': case 'w': case 'W': if (current !== 'DOWN') gs.nextDirection = 'UP'; break
+        case 'ArrowDown': case 's': case 'S': if (current !== 'UP') gs.nextDirection = 'DOWN'; break
+        case 'ArrowLeft': case 'a': case 'A': if (current !== 'RIGHT') gs.nextDirection = 'LEFT'; break
+        case 'ArrowRight': case 'd': case 'D': if (current !== 'LEFT') gs.nextDirection = 'RIGHT'; break
       }
     }
-
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [initGame, syncToRender, startGame])
+  }, [startGame, syncToRender])
 
-  // Touch controls
+  // ========================
+  // TOUCH CONTROLS
+  // ========================
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
-
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    const touch = e.touches[0]
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
   }, [])
-
   const handleTouchEnd = useCallback((e: React.TouchEvent) => {
     if (!touchStartRef.current) return
-    const touch = e.changedTouches[0]
-    const dx = touch.clientX - touchStartRef.current.x
-    const dy = touch.clientY - touchStartRef.current.y
-    const minSwipe = 20
-
-    if (Math.abs(dx) < minSwipe && Math.abs(dy) < minSwipe) return
-
+    const dx = e.changedTouches[0].clientX - touchStartRef.current.x
+    const dy = e.changedTouches[0].clientY - touchStartRef.current.y
+    if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return
     const gs = gameStateRef.current
     const current = gs.direction
     if (Math.abs(dx) > Math.abs(dy)) {
@@ -573,7 +792,6 @@ export default function SnakeWordGame() {
     touchStartRef.current = null
   }, [])
 
-  // D-pad button handler
   const handleDirectionButton = (dir: Direction) => {
     const gs = gameStateRef.current
     const current = gs.direction
@@ -583,36 +801,72 @@ export default function SnakeWordGame() {
     if (dir === 'RIGHT' && current !== 'LEFT') gs.nextDirection = 'RIGHT'
   }
 
-  const { snake, words, collectedWords, score, isPlaying, isGameOver, isPaused, highScore, speed } = renderState
+  const toggleSound = () => {
+    const enabled = soundEngine.toggle()
+    soundEnabledRef.current = enabled
+  }
+
+  const setDifficulty = (d: Difficulty) => {
+    const gs = gameStateRef.current
+    if (gs.isPlaying && !gs.isGameOver) return
+    gs.difficulty = d
+    syncToRender()
+  }
+
+  const {
+    snake, collectedWords, score, isPlaying, isGameOver, isPaused,
+    highScore, speed, combo, longestWord, difficulty, wordsEatenThisSession
+  } = renderState
   const displayHighScore = Math.max(highScore, score)
+  const config = DIFFICULTY_CONFIG[difficulty]
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white">
       {/* Header */}
       <header className="border-b border-slate-700/50 bg-slate-900/80 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center">
-              <span className="text-lg font-bold">🐍</span>
-            </div>
+            <div className="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center text-lg">🐍</div>
             <h1 className="text-xl font-bold tracking-tight">
               Word <span className="text-emerald-400">Snake</span>
             </h1>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="border-emerald-500/50 text-emerald-400">
-                🏆 最高: {displayHighScore}
-              </Badge>
-              <Badge variant="outline" className="border-amber-500/50 text-amber-400">
-                ⭐ 分数: {score}
-              </Badge>
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Difficulty selector */}
+            <div className="flex items-center gap-1 bg-slate-800 rounded-lg p-1">
+              {(['easy', 'medium', 'hard'] as Difficulty[]).map(d => (
+                <button
+                  key={d}
+                  onClick={() => setDifficulty(d)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
+                    difficulty === d
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700'
+                  }`}
+                >
+                  {DIFFICULTY_CONFIG[d].emoji} {DIFFICULTY_CONFIG[d].label}
+                </button>
+              ))}
             </div>
+            {/* Sound toggle */}
+            <button
+              onClick={toggleSound}
+              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-sm transition-colors"
+              aria-label="音效开关"
+            >
+              {renderState.soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <Badge variant="outline" className="border-emerald-500/50 text-emerald-400">
+              🏆 {displayHighScore}
+            </Badge>
+            <Badge variant="outline" className="border-amber-500/50 text-amber-400">
+              ⭐ {score}
+            </Badge>
           </div>
         </div>
       </header>
 
-      {/* Main content */}
+      {/* Main */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 py-6 flex flex-col lg:flex-row gap-6">
         {/* Game area */}
         <div className="flex-1 flex flex-col items-center gap-4">
@@ -628,7 +882,7 @@ export default function SnakeWordGame() {
                   onTouchEnd={handleTouchEnd}
                 />
 
-                {/* Countdown overlay */}
+                {/* Countdown */}
                 {countdown > 0 && !isGameOver && (
                   <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-sm rounded-lg flex flex-col items-center justify-center gap-4">
                     <div className="text-8xl font-black text-emerald-400 animate-pulse">{countdown}</div>
@@ -636,26 +890,38 @@ export default function SnakeWordGame() {
                   </div>
                 )}
 
-                {/* Start screen overlay */}
+                {/* Start screen */}
                 {!isPlaying && !isGameOver && countdown === 0 && (
                   <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-sm rounded-lg flex flex-col items-center justify-center gap-4">
                     <div className="text-6xl mb-2">🐍</div>
                     <h2 className="text-2xl font-bold text-emerald-400">Word Snake</h2>
-                    <p className="text-slate-300 text-sm text-center max-w-[250px]">
+                    <p className="text-slate-300 text-sm text-center max-w-[280px]">
                       控制蛇吃掉单词，收集它们！<br />
                       用方向键或 WASD 控制方向
                     </p>
-                    <Button
-                      onClick={startGame}
-                      size="lg"
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-8"
-                    >
+                    {/* Difficulty on start screen */}
+                    <div className="flex gap-2 mt-2">
+                      {(['easy', 'medium', 'hard'] as Difficulty[]).map(d => (
+                        <button
+                          key={d}
+                          onClick={() => setDifficulty(d)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${
+                            difficulty === d
+                              ? 'bg-emerald-600/30 border-emerald-500 text-emerald-300'
+                              : 'border-slate-600 text-slate-400 hover:border-slate-500'
+                          }`}
+                        >
+                          {DIFFICULTY_CONFIG[d].emoji} {DIFFICULTY_CONFIG[d].label}
+                        </button>
+                      ))}
+                    </div>
+                    <Button onClick={startGame} size="lg" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-8 mt-2">
                       开始游戏
                     </Button>
                   </div>
                 )}
 
-                {/* Paused overlay */}
+                {/* Paused */}
                 {isPlaying && isPaused && (
                   <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-sm rounded-lg flex flex-col items-center justify-center gap-4">
                     <div className="text-5xl">⏸️</div>
@@ -676,17 +942,17 @@ export default function SnakeWordGame() {
                   </div>
                 )}
 
-                {/* Game Over overlay */}
+                {/* Game Over */}
                 {isGameOver && (
-                  <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-sm rounded-lg flex flex-col items-center justify-center gap-3">
+                  <div className="absolute inset-0 bg-slate-900/85 backdrop-blur-sm rounded-lg flex flex-col items-center justify-center gap-3">
                     <div className="text-5xl">💀</div>
                     <h2 className="text-2xl font-bold text-red-400">游戏结束</h2>
                     <div className="text-center">
-                      <p className="text-slate-300">最终分数</p>
-                      <p className="text-4xl font-bold text-emerald-400">{score}</p>
-                      <div className="flex items-center justify-center gap-4 mt-2">
+                      <p className="text-slate-300 text-sm">最终分数</p>
+                      <p className="text-4xl font-black text-emerald-400">{score}</p>
+                      <div className="flex items-center justify-center gap-6 mt-3">
                         <div className="text-center">
-                          <p className="text-2xl font-bold text-amber-400">{collectedWords.length}</p>
+                          <p className="text-2xl font-bold text-amber-400">{wordsEatenThisSession}</p>
                           <p className="text-xs text-slate-400">单词</p>
                         </div>
                         <div className="w-px h-8 bg-slate-600" />
@@ -694,18 +960,22 @@ export default function SnakeWordGame() {
                           <p className="text-2xl font-bold text-emerald-400">{snake.length}</p>
                           <p className="text-xs text-slate-400">长度</p>
                         </div>
+                        <div className="w-px h-8 bg-slate-600" />
+                        <div className="text-center">
+                          <p className="text-2xl font-bold text-purple-400">{renderState.combo > 0 ? `x${renderState.combo}` : '-'}</p>
+                          <p className="text-xs text-slate-400">连击</p>
+                        </div>
                       </div>
+                      {longestWord && (
+                        <p className="text-xs text-slate-500 mt-2">最长单词: <span className="text-purple-400 font-medium">{longestWord}</span></p>
+                      )}
                       {collectedWords.length > 0 && (
-                        <p className="text-xs text-slate-500 mt-2 max-w-[200px] mx-auto truncate">
+                        <p className="text-xs text-slate-500 mt-1 max-w-[220px] mx-auto truncate">
                           {collectedWords.join(' ')}
                         </p>
                       )}
                     </div>
-                    <Button
-                      onClick={startGame}
-                      size="lg"
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-8"
-                    >
+                    <Button onClick={startGame} size="lg" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-8 mt-1">
                       再来一次
                     </Button>
                   </div>
@@ -714,45 +984,13 @@ export default function SnakeWordGame() {
             </CardContent>
           </Card>
 
-          {/* Mobile D-pad controls */}
+          {/* Mobile D-pad */}
           <div className="flex flex-col items-center gap-1 lg:hidden">
-            <Button
-              variant="outline"
-              size="icon"
-              className="w-14 h-14 border-slate-600 text-slate-300 hover:bg-slate-700 text-xl"
-              onClick={() => handleDirectionButton('UP')}
-              aria-label="上"
-            >
-              ↑
-            </Button>
+            <Button variant="outline" size="icon" className="w-14 h-14 border-slate-600 text-slate-300 hover:bg-slate-700 text-xl" onClick={() => handleDirectionButton('UP')} aria-label="上">↑</Button>
             <div className="flex gap-1">
-              <Button
-                variant="outline"
-                size="icon"
-                className="w-14 h-14 border-slate-600 text-slate-300 hover:bg-slate-700 text-xl"
-                onClick={() => handleDirectionButton('LEFT')}
-                aria-label="左"
-              >
-                ←
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="w-14 h-14 border-slate-600 text-slate-300 hover:bg-slate-700 text-xl"
-                onClick={() => handleDirectionButton('DOWN')}
-                aria-label="下"
-              >
-                ↓
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="w-14 h-14 border-slate-600 text-slate-300 hover:bg-slate-700 text-xl"
-                onClick={() => handleDirectionButton('RIGHT')}
-                aria-label="右"
-              >
-                →
-              </Button>
+              <Button variant="outline" size="icon" className="w-14 h-14 border-slate-600 text-slate-300 hover:bg-slate-700 text-xl" onClick={() => handleDirectionButton('LEFT')} aria-label="左">←</Button>
+              <Button variant="outline" size="icon" className="w-14 h-14 border-slate-600 text-slate-300 hover:bg-slate-700 text-xl" onClick={() => handleDirectionButton('DOWN')} aria-label="下">↓</Button>
+              <Button variant="outline" size="icon" className="w-14 h-14 border-slate-600 text-slate-300 hover:bg-slate-700 text-xl" onClick={() => handleDirectionButton('RIGHT')} aria-label="右">→</Button>
             </div>
           </div>
 
@@ -762,10 +1000,7 @@ export default function SnakeWordGame() {
               <Button
                 onClick={() => {
                   gameStateRef.current.isPaused = !gameStateRef.current.isPaused
-                  if (!gameStateRef.current.isPaused) {
-                    if (gameLoopRef.current) clearTimeout(gameLoopRef.current)
-                    gameLoopRef.current = null
-                  }
+                  if (!gameStateRef.current.isPaused && gameLoopRef.current) { clearTimeout(gameLoopRef.current); gameLoopRef.current = null }
                   syncToRender()
                 }}
                 variant="outline"
@@ -775,8 +1010,9 @@ export default function SnakeWordGame() {
               </Button>
             )}
             <div className="flex items-center gap-4 text-xs text-slate-500">
-              <span>🎮 方向键 / WASD 移动</span>
-              <span>⏸ 空格键 暂停/继续</span>
+              <span>🎮 方向键/WASD</span>
+              <span>⏸ 空格暂停</span>
+              <span>{config.emoji} {config.label}模式</span>
             </div>
           </div>
         </div>
@@ -788,12 +1024,23 @@ export default function SnakeWordGame() {
               <CardTitle className="text-lg flex items-center gap-2">
                 <span className="text-2xl">📦</span>
                 <span>单词收集盒</span>
-                <Badge className="ml-auto bg-emerald-600 text-white">
-                  {collectedWords.length}
-                </Badge>
+                <Badge className="ml-auto bg-emerald-600 text-white">{collectedWords.length}</Badge>
               </CardTitle>
             </CardHeader>
             <Separator className="bg-slate-700/50" />
+
+            {/* Combo indicator */}
+            {combo >= 2 && isPlaying && (
+              <div className="mx-6 mt-3">
+                <div className="bg-purple-900/30 border border-purple-500/30 rounded-lg p-2 text-center">
+                  <span className="text-purple-300 text-sm font-bold">🔥 连击 x{combo}</span>
+                  <div className="mt-1">
+                    <Progress value={(renderState.comboTimer / 30) * 100} className="h-1.5 bg-purple-900/50 [&>div]:bg-purple-400" />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <CardContent className="pt-4">
               {collectedWords.length === 0 ? (
                 <div className="text-center py-8 text-slate-500">
@@ -802,12 +1049,12 @@ export default function SnakeWordGame() {
                   <p className="text-xs mt-1">吃掉蛇路上的单词吧！</p>
                 </div>
               ) : (
-                <ScrollArea className="h-[400px] lg:h-[500px]">
+                <ScrollArea className="h-[300px] lg:h-[400px]">
                   <div className="flex flex-wrap gap-2">
                     {collectedWords.map((word, index) => (
                       <div
                         key={`${word}-${index}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-200 hover:scale-105"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-200 hover:scale-105 cursor-default"
                         style={{
                           backgroundColor: WORD_COLORS[index % WORD_COLORS.length] + '20',
                           borderColor: WORD_COLORS[index % WORD_COLORS.length] + '50',
@@ -822,19 +1069,17 @@ export default function SnakeWordGame() {
                   </div>
                 </ScrollArea>
               )}
+
               {collectedWords.length > 0 && (
                 <>
                   <Separator className="bg-slate-700/50 my-4" />
                   {/* Sentence builder */}
                   <div className="mb-4">
                     <p className="text-xs text-slate-500 mb-2 font-medium">📝 句子拼图</p>
-                    <div className="bg-slate-900/50 rounded-lg p-3 border border-slate-700/30">
+                    <div className="bg-slate-900/50 rounded-lg p-3 border border-slate-700/30 min-h-[40px]">
                       <p className="text-sm text-slate-300 leading-relaxed">
                         {collectedWords.map((word, i) => (
-                          <span
-                            key={i}
-                            style={{ color: WORD_COLORS[i % WORD_COLORS.length] }}
-                          >
+                          <span key={i} style={{ color: WORD_COLORS[i % WORD_COLORS.length] }}>
                             {word}{i < collectedWords.length - 1 ? ' ' : ''}
                           </span>
                         ))}
@@ -853,10 +1098,14 @@ export default function SnakeWordGame() {
                     </div>
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-slate-400">当前速度</span>
-                      <span className="text-amber-400 font-bold">
-                        {(1000 / speed).toFixed(1)} 格/秒
-                      </span>
+                      <span className="text-amber-400 font-bold">{(1000 / speed).toFixed(1)} 格/秒</span>
                     </div>
+                    {longestWord && (
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-slate-400">最长单词</span>
+                        <span className="text-purple-400 font-bold">{longestWord}</span>
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -868,7 +1117,7 @@ export default function SnakeWordGame() {
       {/* Footer */}
       <footer className="border-t border-slate-700/50 bg-slate-900/80 backdrop-blur-sm mt-auto">
         <div className="max-w-7xl mx-auto px-4 py-3 text-center text-sm text-slate-500">
-          Word Snake — 用蛇吃单词，收集它们！ | 方向键/WASD 控制方向 | 空格键暂停
+          Word Snake — 用蛇吃单词，收集它们！ | 方向键/WASD 控制 | 空格暂停 | 连击加分 🔥
         </div>
       </footer>
     </div>
