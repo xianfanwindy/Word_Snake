@@ -7,37 +7,56 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Progress } from '@/components/ui/progress'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useToast } from '@/hooks/use-toast'
 
 // ========================
-// WORD POOL
+// WORD CATEGORIES
 // ========================
-const WORD_POOL_EASY = [
-  'Cat', 'Dog', 'Sun', 'Run', 'Eat', 'Big', 'Red', 'Fly', 'Hot', 'Ice',
-  'Sky', 'Box', 'Cup', 'Hat', 'Key', 'Map', 'Pen', 'Top', 'Win', 'Zoo',
-]
-const WORD_POOL_MEDIUM = [
-  'Hello', 'World', 'Apple', 'Green', 'Light', 'Dream', 'Star', 'Moon',
-  'Fire', 'Wind', 'Rain', 'Snow', 'Ocean', 'River', 'Lake', 'Hill',
-  'Cloud', 'Bird', 'Fish', 'Tree', 'Rose', 'Gold', 'Silver', 'Ruby',
-  'Jade', 'Amber', 'Coral', 'Pearl', 'Opal', 'Ivory',
-]
-const WORD_POOL_HARD = [
-  'Crystal', 'Phoenix', 'Thunder', 'Whisper', 'Eclipse', 'Harmony', 'Destiny',
-  'Mystery', 'Galaxy', 'Voyage', 'Labyrinth', 'Serenity', 'Crimson', 'Aurora',
-  'Cascade', 'Ember', 'Zenith', 'Mirage', 'Ethereal', 'Luminous',
-]
+const WORD_CATEGORIES: Record<string, { words: string[]; category: string; color: string }[]> = {
+  easy: [
+    { words: ['Cat', 'Dog', 'Bird', 'Fish'], category: '🐾 动物', color: '#f97316' },
+    { words: ['Sun', 'Sky', 'Rain', 'Snow'], category: '🌤 自然', color: '#06b6d4' },
+    { words: ['Red', 'Big', 'Hot', 'Ice'], category: '🎨 形容', color: '#ec4899' },
+    { words: ['Run', 'Eat', 'Fly', 'Win'], category: '🏃 动作', color: '#22c55e' },
+    { words: ['Box', 'Cup', 'Hat', 'Key', 'Map', 'Pen', 'Top', 'Zoo'], category: '📦 物品', color: '#eab308' },
+  ],
+  medium: [
+    { words: ['Apple', 'Rose', 'Tree', 'Cloud'], category: '🌿 自然', color: '#22c55e' },
+    { words: ['Gold', 'Silver', 'Ruby', 'Jade', 'Amber', 'Coral', 'Pearl', 'Opal', 'Ivory'], category: '💎 宝石', color: '#a855f7' },
+    { words: ['Hello', 'World', 'Dream', 'Star', 'Moon', 'Fire', 'Wind', 'Ocean', 'River', 'Lake', 'Hill', 'Bird', 'Fish', 'Light', 'Green', 'Rain', 'Snow'], category: '🌍 世界', color: '#06b6d4' },
+  ],
+  hard: [
+    { words: ['Crystal', 'Phoenix', 'Thunder', 'Whisper', 'Eclipse', 'Harmony', 'Destiny', 'Mystery', 'Galaxy', 'Voyage', 'Cascade', 'Ember', 'Zenith', 'Mirage', 'Aurora', 'Labyrinth', 'Serenity', 'Crimson', 'Ethereal', 'Luminous'], category: '✨ 奇幻', color: '#8b5cf6' },
+  ],
+}
+
+// Flat word pools (for DIFFICULTY_CONFIG compatibility)
+const WORD_POOL_EASY = WORD_CATEGORIES.easy.flatMap(c => c.words)
+const WORD_POOL_MEDIUM = WORD_CATEGORIES.medium.flatMap(c => c.words)
+const WORD_POOL_HARD = WORD_CATEGORIES.hard.flatMap(c => c.words)
+
+// ========================
+// SNAKE SKINS
+// ========================
+const SNAKE_SKINS: Record<string, { name: string; headInner: string; headOuter: string; bodyR: [number, number]; bodyG: [number, number]; bodyB: [number, number]; glow: string }> = {
+  classic: { name: '经典', headInner: '#86efac', headOuter: '#16a34a', bodyR: [74, 44], bodyG: [222, 162], bodyB: [128, 98], glow: '#4ade80' },
+  ocean: { name: '海洋', headInner: '#93c5fd', headOuter: '#1d4ed8', bodyR: [59, 29], bodyG: [130, 78], bodyB: [246, 229], glow: '#60a5fa' },
+  royal: { name: '皇室', headInner: '#c4b5fd', headOuter: '#6d28d9', bodyR: [139, 109], bodyG: [92, 40], bodyB: [246, 217], glow: '#a78bfa' },
+}
+type SnakeSkin = 'classic' | 'ocean' | 'royal'
 
 // ========================
 // DIFFICULTY CONFIG
 // ========================
-type Difficulty = 'easy' | 'medium' | 'hard'
+type Difficulty = 'easy' | 'medium' | 'hard' | 'timeAttack'
 const DIFFICULTY_CONFIG: Record<Difficulty, {
-  label: string; emoji: string; speed: number; minSpeed: number; speedInc: number; wordCount: number; wordPool: string[]; graceMoves: number; obstacles: number
+  label: string; emoji: string; speed: number; minSpeed: number; speedInc: number; wordCount: number; wordPool: string[]; graceMoves: number; obstacles: number; timeLimit: number
 }> = {
-  easy:   { label: '简单', emoji: '🟢', speed: 280, minSpeed: 110, speedInc: 1, wordCount: 4, wordPool: WORD_POOL_EASY, graceMoves: 5, obstacles: 0 },
-  medium: { label: '普通', emoji: '🟡', speed: 220, minSpeed: 80,  speedInc: 2, wordCount: 3, wordPool: WORD_POOL_MEDIUM, graceMoves: 3, obstacles: 0 },
-  hard:   { label: '困难', emoji: '🔴', speed: 150, minSpeed: 55,  speedInc: 3, wordCount: 2, wordPool: WORD_POOL_HARD, graceMoves: 0, obstacles: 4 },
+  easy:   { label: '简单', emoji: '🟢', speed: 280, minSpeed: 110, speedInc: 1, wordCount: 4, wordPool: WORD_POOL_EASY, graceMoves: 5, obstacles: 0, timeLimit: 0 },
+  medium: { label: '普通', emoji: '🟡', speed: 220, minSpeed: 80,  speedInc: 2, wordCount: 3, wordPool: WORD_POOL_MEDIUM, graceMoves: 3, obstacles: 0, timeLimit: 0 },
+  hard:   { label: '困难', emoji: '🔴', speed: 150, minSpeed: 55,  speedInc: 3, wordCount: 2, wordPool: WORD_POOL_HARD, graceMoves: 0, obstacles: 4, timeLimit: 0 },
+  timeAttack: { label: '极速', emoji: '⚡', speed: 200, minSpeed: 60, speedInc: 2, wordCount: 4, wordPool: WORD_POOL_MEDIUM, graceMoves: 999, obstacles: 0, timeLimit: 60 },
 }
 
 // ========================
@@ -53,7 +72,8 @@ type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'
 type Position = { x: number; y: number }
 type FloatingText = { text: string; x: number; y: number; age: number; color: string; size?: number }
 type Particle = { x: number; y: number; vx: number; vy: number; life: number; maxLife: number; color: string; size: number }
-type WordItem = { word: string; position: Position; id: number }
+type WordItem = { word: string; position: Position; id: number; spawnAge: number; category: string; categoryColor: string }
+type CollectedWord = { word: string; category: string; categoryColor: string }
 
 // Power-up types
 type PowerupType = 'speed' | 'shield' | 'magnet' | 'diamond'
@@ -119,15 +139,19 @@ interface PersistedStats {
   totalWords: number
   achievements: string[]
   longestWordEver: string
+  selectedSkin: SnakeSkin
 }
+
+const DEFAULT_HIGH_SCORES: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0, timeAttack: 0 }
 
 function safeGetStats(): PersistedStats {
   const defaults: PersistedStats = {
-    highScores: { easy: 0, medium: 0, hard: 0 },
+    highScores: { ...DEFAULT_HIGH_SCORES },
     totalGames: 0,
     totalWords: 0,
     achievements: [],
     longestWordEver: '',
+    selectedSkin: 'classic',
   }
   try {
     const raw = localStorage.getItem('word-snake-stats')
@@ -139,6 +163,7 @@ function safeGetStats(): PersistedStats {
         totalWords: parsed.totalWords ?? 0,
         achievements: parsed.achievements ?? [],
         longestWordEver: parsed.longestWordEver ?? '',
+        selectedSkin: (parsed.selectedSkin as SnakeSkin) ?? 'classic',
       }
     }
   } catch { /* ignore */ }
@@ -259,6 +284,23 @@ class SoundEngine {
       osc.stop(ctx.currentTime + i * 0.06 + 0.2)
     })
   }
+
+  playLevelUp() {
+    if (!this.enabled) return
+    const ctx = this.getCtx(); if (!ctx) return
+    const notes = [523, 659, 784, 1047] // C5, E5, G5, C6
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.connect(gain); gain.connect(ctx.destination)
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.1)
+      gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.1)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.1 + 0.3)
+      osc.start(ctx.currentTime + i * 0.1)
+      osc.stop(ctx.currentTime + i * 0.1 + 0.3)
+    })
+  }
 }
 
 const soundEngine = new SoundEngine()
@@ -266,8 +308,12 @@ const soundEngine = new SoundEngine()
 // ========================
 // HELPER FUNCTIONS
 // ========================
-function getRandomWord(pool: string[]): string {
-  return pool[Math.floor(Math.random() * pool.length)]
+function getRandomWordFromCategory(difficulty: string): { word: string; category: string; categoryColor: string } {
+  const catKey = difficulty === 'timeAttack' ? 'medium' : difficulty
+  const categories = WORD_CATEGORIES[catKey] || WORD_CATEGORIES.medium
+  const cat = categories[Math.floor(Math.random() * categories.length)]
+  const word = cat.words[Math.floor(Math.random() * cat.words.length)]
+  return { word, category: cat.category, categoryColor: cat.color }
 }
 
 function getRandomPosition(
@@ -324,7 +370,6 @@ function generateObstacles(count: number, snake: Position[], words: WordItem[]):
       (snake.some(s => s.x === pos.x && s.y === pos.y) ||
         words.some(w => w.position.x === pos.x && w.position.y === pos.y) ||
         obs.some(o => o.position.x === pos.x && o.position.y === pos.y) ||
-        // Keep away from starting area
         (Math.abs(pos.x - 11) <= 3 && Math.abs(pos.y - 11) <= 3))
     )
     obs.push({ position: pos })
@@ -338,7 +383,7 @@ function generateObstacles(count: number, snake: Position[], words: WordItem[]):
 interface GameState {
   snake: Position[]
   words: WordItem[]
-  collectedWords: string[]
+  collectedWords: CollectedWord[]
   direction: Direction
   nextDirection: Direction
   score: number
@@ -357,7 +402,6 @@ interface GameState {
   moveCount: number
   wordsEatenThisSession: number
   graceMovesLeft: number
-  // New fields
   powerups: PowerupItem[]
   activePowerups: ActivePowerup[]
   obstacles: Obstacle[]
@@ -366,6 +410,13 @@ interface GameState {
   powerupsCollectedThisSession: number
   baseSpeed: number
   frameCount: number
+  // New fields
+  level: number
+  wordsForNextLevel: number
+  deathShake: number
+  timeLeft: number
+  selectedSkin: SnakeSkin
+  isTimeUp: boolean
 }
 
 // ========================
@@ -404,6 +455,12 @@ export default function SnakeWordGame() {
     powerupsCollectedThisSession: 0,
     baseSpeed: 200,
     frameCount: 0,
+    level: 1,
+    wordsForNextLevel: 5,
+    deathShake: 0,
+    timeLeft: 0,
+    selectedSkin: 'classic',
+    isTimeUp: false,
   })
 
   const gameLoopRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -416,7 +473,7 @@ export default function SnakeWordGame() {
   const [renderState, setRenderState] = useState({
     snake: [{ x: 11, y: 11 }] as Position[],
     words: [] as WordItem[],
-    collectedWords: [] as string[],
+    collectedWords: [] as CollectedWord[],
     score: 0,
     isPlaying: false,
     isGameOver: false,
@@ -430,12 +487,16 @@ export default function SnakeWordGame() {
     moveCount: 0,
     wordsEatenThisSession: 0,
     soundEnabled: true,
-    // New render state
     powerups: [] as PowerupItem[],
     activePowerups: [] as ActivePowerup[],
     obstacles: [] as Obstacle[],
     powerupsCollectedThisSession: 0,
     stats: safeGetStats() as PersistedStats,
+    level: 1,
+    wordsForNextLevel: 5,
+    timeLeft: 0,
+    selectedSkin: 'classic' as SnakeSkin,
+    isTimeUp: false,
   })
 
   const syncToRender = useCallback(() => {
@@ -462,6 +523,11 @@ export default function SnakeWordGame() {
       obstacles: gs.obstacles.map(o => ({ ...o })),
       powerupsCollectedThisSession: gs.powerupsCollectedThisSession,
       stats: { ...statsRef.current },
+      level: gs.level,
+      wordsForNextLevel: gs.wordsForNextLevel,
+      timeLeft: gs.timeLeft,
+      selectedSkin: gs.selectedSkin,
+      isTimeUp: gs.isTimeUp,
     })
   }, [])
 
@@ -487,11 +553,10 @@ export default function SnakeWordGame() {
   // Spawn a word
   const spawnWord = useCallback((snake: Position[], existingWords: WordItem[]): WordItem => {
     const gs = gameStateRef.current
-    const config = DIFFICULTY_CONFIG[gs.difficulty]
     const id = ++gs.wordIdCounter
     const position = getRandomPosition(snake, existingWords, gs.powerups, gs.obstacles)
-    const word = getRandomWord(config.wordPool)
-    return { word, position, id }
+    const { word, category, categoryColor } = getRandomWordFromCategory(gs.difficulty)
+    return { word, position, id, spawnAge: 0, category, categoryColor }
   }, [])
 
   // Spawn a powerup
@@ -523,6 +588,24 @@ export default function SnakeWordGame() {
     }
   }, [])
 
+  // Helper: handle death
+  const handleDeath = useCallback((gs: GameState) => {
+    gs.isPlaying = false
+    gs.isGameOver = true
+    gs.deathShake = 15
+    gs.highScore = Math.max(gs.highScore, gs.score)
+    const stats = statsRef.current
+    stats.highScores[gs.difficulty] = Math.max(stats.highScores[gs.difficulty], gs.score)
+    stats.totalGames += 1
+    stats.totalWords += gs.wordsEatenThisSession
+    if (gs.longestWord && gs.longestWord.length > stats.longestWordEver.length) {
+      stats.longestWordEver = gs.longestWord
+    }
+    safeSetStats(stats)
+    soundEngine.playDie()
+    syncToRender()
+  }, [syncToRender])
+
   // Initialize / reset game
   const initGame = useCallback(() => {
     const gs = gameStateRef.current
@@ -541,6 +624,8 @@ export default function SnakeWordGame() {
 
     gs.highScore = Math.max(gs.highScore, gs.score)
     const config = DIFFICULTY_CONFIG[gs.difficulty]
+    // Load selected skin from stats
+    gs.selectedSkin = statsRef.current.selectedSkin || 'classic'
 
     const initialSnake = [
       { x: 11, y: 11 },
@@ -580,6 +665,11 @@ export default function SnakeWordGame() {
     gs.bgStars = generateBgStars()
     gs.powerupsCollectedThisSession = 0
     gs.frameCount = 0
+    gs.level = 1
+    gs.wordsForNextLevel = 5
+    gs.deathShake = 0
+    gs.timeLeft = config.timeLimit
+    gs.isTimeUp = false
 
     // Reset achievement tracking for new game
     achievementsShownRef.current = new Set()
@@ -600,6 +690,17 @@ export default function SnakeWordGame() {
     // Clear
     ctx.fillStyle = '#0f172a'
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+
+    // Death shake
+    let didShakeSave = false
+    if (gs.deathShake > 0) {
+      gs.deathShake -= 1
+      const shakeX = (Math.random() - 0.5) * (gs.deathShake + 1) * 1.5
+      const shakeY = (Math.random() - 0.5) * (gs.deathShake + 1) * 1.5
+      ctx.save()
+      ctx.translate(shakeX, shakeY)
+      didShakeSave = true
+    }
 
     // Background stars
     gs.bgStars.forEach(star => {
@@ -627,18 +728,29 @@ export default function SnakeWordGame() {
       ctx.stroke()
     }
 
+    // Canvas border glow when combo >= 3
+    if (gs.combo >= 3 && gs.isPlaying) {
+      const glowAlpha = 0.3 + 0.1 * Math.sin(gs.frameCount * 0.08)
+      const gradient = ctx.createLinearGradient(0, 0, CANVAS_WIDTH, 0)
+      gradient.addColorStop(0, `rgba(168, 85, 247, ${glowAlpha})`)
+      gradient.addColorStop(0.5, `rgba(236, 72, 153, ${glowAlpha * 0.5})`)
+      gradient.addColorStop(1, `rgba(168, 85, 247, ${glowAlpha})`)
+      ctx.strokeStyle = gradient
+      ctx.lineWidth = 4
+      ctx.strokeRect(2, 2, CANVAS_WIDTH - 4, CANVAS_HEIGHT - 4)
+      ctx.lineWidth = 1
+    }
+
     // Draw obstacles (hard mode)
     gs.obstacles.forEach(obs => {
       const px = obs.position.x * CELL_SIZE
       const py = obs.position.y * CELL_SIZE
 
-      // Stone block
       ctx.fillStyle = '#475569'
       ctx.beginPath()
       ctx.roundRect(px + 1, py + 1, CELL_SIZE - 2, CELL_SIZE - 2, 3)
       ctx.fill()
 
-      // Cross-hatch pattern
       ctx.strokeStyle = 'rgba(71, 85, 105, 0.8)'
       ctx.lineWidth = 1
       ctx.beginPath()
@@ -650,7 +762,6 @@ export default function SnakeWordGame() {
       ctx.lineTo(px + 4, py + CELL_SIZE - 4)
       ctx.stroke()
 
-      // Border
       ctx.strokeStyle = '#64748b'
       ctx.lineWidth = 1.5
       ctx.beginPath()
@@ -664,13 +775,11 @@ export default function SnakeWordGame() {
       const py = pu.position.y * CELL_SIZE + CELL_SIZE / 2
       const color = POWERUP_COLORS[pu.type]
 
-      // Glow
       ctx.shadowColor = color
       ctx.shadowBlur = 12
       ctx.fillStyle = color + '40'
 
       if (pu.type === 'speed') {
-        // Lightning bolt shape (yellow)
         ctx.beginPath()
         ctx.moveTo(px + 2, py - 8)
         ctx.lineTo(px - 4, py + 1)
@@ -684,7 +793,6 @@ export default function SnakeWordGame() {
         ctx.lineWidth = 1.5
         ctx.stroke()
       } else if (pu.type === 'shield') {
-        // Hexagon (cyan)
         ctx.beginPath()
         for (let i = 0; i < 6; i++) {
           const angle = (Math.PI / 3) * i - Math.PI / 6
@@ -699,7 +807,6 @@ export default function SnakeWordGame() {
         ctx.lineWidth = 1.5
         ctx.stroke()
       } else if (pu.type === 'magnet') {
-        // U shape (pink)
         ctx.lineWidth = 3
         ctx.strokeStyle = color
         ctx.beginPath()
@@ -714,7 +821,6 @@ export default function SnakeWordGame() {
         ctx.lineTo(px + 6, py - 5)
         ctx.stroke()
       } else if (pu.type === 'diamond') {
-        // Diamond shape (purple)
         ctx.beginPath()
         ctx.moveTo(px, py - 9)
         ctx.lineTo(px + 8, py)
@@ -730,12 +836,19 @@ export default function SnakeWordGame() {
       ctx.shadowBlur = 0
     })
 
-    // Draw words with glow
+    // Draw words with glow, spawn animation, and pulse
     gs.words.forEach((wordItem, index) => {
-      const { position, word } = wordItem
-      const color = WORD_COLORS[index % WORD_COLORS.length]
+      const { position, word, spawnAge, categoryColor } = wordItem
+      wordItem.spawnAge += 1
+      const color = categoryColor || WORD_COLORS[index % WORD_COLORS.length]
       const px = position.x * CELL_SIZE
       const py = position.y * CELL_SIZE
+
+      // Spawn animation: scale from 0 to 1 over 10 frames
+      const spawnScale = Math.min(spawnAge / 10, 1)
+      // Pulse animation
+      const pulseScale = 0.97 + 0.03 * Math.sin(gs.frameCount * 0.05 + index * 1.5)
+      const totalScale = spawnScale * pulseScale
 
       const wordWidth = Math.max(word.length * 9 + 10, CELL_SIZE + 6)
       const xOffset = (wordWidth - CELL_SIZE) / 2
@@ -744,6 +857,11 @@ export default function SnakeWordGame() {
       const rw = wordWidth
       const rh = CELL_SIZE
       const r = 5
+
+      ctx.save()
+      ctx.translate(px + CELL_SIZE / 2, py + CELL_SIZE / 2)
+      ctx.scale(totalScale, totalScale)
+      ctx.translate(-(px + CELL_SIZE / 2), -(py + CELL_SIZE / 2))
 
       // Glow
       ctx.shadowColor = color
@@ -771,17 +889,25 @@ export default function SnakeWordGame() {
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText(word, px + CELL_SIZE / 2, py + CELL_SIZE / 2)
+
+      ctx.restore()
     })
 
     // Draw trail
+    const skin = SNAKE_SKINS[gs.selectedSkin] || SNAKE_SKINS.classic
     gs.trail = gs.trail.filter(t => t.age < t.maxAge)
     gs.trail.forEach(t => {
       t.age += 1
       const alpha = Math.max(0, 1 - t.age / t.maxAge) * 0.4
       const px = t.x * CELL_SIZE + CELL_SIZE / 2
       const py = t.y * CELL_SIZE + CELL_SIZE / 2
-      ctx.fillStyle = `rgba(74, 222, 128, ${alpha})`
-      ctx.shadowColor = `rgba(74, 222, 128, ${alpha * 0.5})`
+      const trailColor = skin.glow
+      // Parse hex color for rgba
+      const tr = parseInt(trailColor.slice(1, 3), 16)
+      const tg = parseInt(trailColor.slice(3, 5), 16)
+      const tb = parseInt(trailColor.slice(5, 7), 16)
+      ctx.fillStyle = `rgba(${tr}, ${tg}, ${tb}, ${alpha})`
+      ctx.shadowColor = `rgba(${tr}, ${tg}, ${tb}, ${alpha * 0.5})`
       ctx.shadowBlur = 6
       ctx.beginPath()
       ctx.arc(px, py, CELL_SIZE / 3, 0, Math.PI * 2)
@@ -789,7 +915,7 @@ export default function SnakeWordGame() {
       ctx.shadowBlur = 0
     })
 
-    // Draw snake
+    // Draw snake with skin
     const snake = gs.snake
     snake.forEach((segment, index) => {
       const px = segment.x * CELL_SIZE
@@ -797,7 +923,8 @@ export default function SnakeWordGame() {
 
       if (index === 0) {
         // Head glow
-        const headColor = gs.activePowerups.some(ap => ap.type === 'shield') ? '#06b6d4' : '#4ade80'
+        const hasShield = gs.activePowerups.some(ap => ap.type === 'shield')
+        const headColor = hasShield ? '#06b6d4' : skin.glow
         ctx.shadowColor = headColor
         ctx.shadowBlur = 12
 
@@ -805,8 +932,8 @@ export default function SnakeWordGame() {
           px + CELL_SIZE / 2, py + CELL_SIZE / 2, 2,
           px + CELL_SIZE / 2, py + CELL_SIZE / 2, CELL_SIZE / 2
         )
-        gradient.addColorStop(0, gs.activePowerups.some(ap => ap.type === 'shield') ? '#67e8f9' : '#86efac')
-        gradient.addColorStop(1, gs.activePowerups.some(ap => ap.type === 'shield') ? '#0891b2' : '#16a34a')
+        gradient.addColorStop(0, hasShield ? '#67e8f9' : skin.headInner)
+        gradient.addColorStop(1, hasShield ? '#0891b2' : skin.headOuter)
         ctx.fillStyle = gradient
         ctx.beginPath()
         ctx.roundRect(px + 1, py + 1, CELL_SIZE - 2, CELL_SIZE - 2, 6)
@@ -843,11 +970,11 @@ export default function SnakeWordGame() {
         ctx.arc(eye2x + pox, eye2y + poy, 1.5, 0, Math.PI * 2)
         ctx.fill()
       } else {
-        // Body with gradient
+        // Body with skin gradient
         const t = index / snake.length
-        const cr = Math.round(74 - t * 30)
-        const cg = Math.round(222 - t * 60)
-        const cb = Math.round(128 - t * 30)
+        const cr = Math.round(skin.bodyR[0] - t * (skin.bodyR[0] - skin.bodyR[1]))
+        const cg = Math.round(skin.bodyG[0] - t * (skin.bodyG[0] - skin.bodyG[1]))
+        const cb = Math.round(skin.bodyB[0] - t * (skin.bodyB[0] - skin.bodyB[1]))
         ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`
         ctx.beginPath()
         ctx.roundRect(px + 2, py + 2, CELL_SIZE - 4, CELL_SIZE - 4, 4)
@@ -866,7 +993,7 @@ export default function SnakeWordGame() {
     gs.particles.forEach(p => {
       p.x += p.vx
       p.y += p.vy
-      p.vy += 0.05 // gravity
+      p.vy += 0.05
       p.life -= 1
       const alpha = Math.max(0, p.life / p.maxLife)
       ctx.fillStyle = p.color + Math.round(alpha * 255).toString(16).padStart(2, '0')
@@ -906,6 +1033,17 @@ export default function SnakeWordGame() {
       ctx.textBaseline = 'middle'
       ctx.fillText(`⭐ ${gs.score}`, 16, 22)
 
+      // Level indicator (between score and snake length)
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+      ctx.beginPath()
+      ctx.roundRect(124, 8, 70, 28, 6)
+      ctx.fill()
+      ctx.fillStyle = '#fbbf24'
+      ctx.font = 'bold 12px "Geist Sans", sans-serif'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(`🏆 Lv.${gs.level}`, 132, 22)
+
       // Combo
       if (gs.combo >= 2) {
         ctx.fillStyle = 'rgba(139, 92, 246, 0.5)'
@@ -928,11 +1066,62 @@ export default function SnakeWordGame() {
       ctx.textAlign = 'left'
       ctx.fillText(`🐍 ${gs.snake.length} 格`, 16, 53)
 
+      // Speed indicator bar
+      const config = DIFFICULTY_CONFIG[gs.difficulty]
+      const speedRatio = Math.max(0, Math.min(1, (config.speed - gs.speed) / (config.speed - config.minSpeed)))
+      const barX = 8
+      const barY = 68
+      const barW = 80
+      const barH = 8
+      // Background
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+      ctx.beginPath()
+      ctx.roundRect(barX, barY, barW, barH, 3)
+      ctx.fill()
+      // Fill with gradient
+      if (speedRatio > 0) {
+        const speedGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0)
+        speedGrad.addColorStop(0, '#22c55e')
+        speedGrad.addColorStop(0.5, '#eab308')
+        speedGrad.addColorStop(1, '#ef4444')
+        ctx.fillStyle = speedGrad
+        ctx.beginPath()
+        ctx.roundRect(barX, barY, barW * speedRatio, barH, 3)
+        ctx.fill()
+      }
+      // Speed label
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'
+      ctx.font = '7px "Geist Sans", sans-serif'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('速度', barX + barW + 4, barY + barH / 2)
+
+      // Time Attack timer on canvas
+      if (gs.difficulty === 'timeAttack' && gs.timeLeft > 0) {
+        const timeStr = Math.ceil(gs.timeLeft).toString()
+        const timerColor = gs.timeLeft <= 10 ? '#ef4444' : gs.timeLeft <= 20 ? '#f59e0b' : '#22c55e'
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'
+        ctx.beginPath()
+        ctx.roundRect(CANVAS_WIDTH / 2 - 40, 8, 80, 28, 6)
+        ctx.fill()
+        ctx.fillStyle = timerColor
+        ctx.font = 'bold 16px "Geist Sans", sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        // Pulse when low time
+        const timerScale = gs.timeLeft <= 10 ? 1 + 0.05 * Math.sin(gs.frameCount * 0.15) : 1
+        ctx.save()
+        ctx.translate(CANVAS_WIDTH / 2, 22)
+        ctx.scale(timerScale, timerScale)
+        ctx.fillText(`⏱ ${timeStr}s`, 0, 0)
+        ctx.restore()
+      }
+
       // Active powerups on canvas HUD
       const activeNow = gs.activePowerups.filter(ap => ap.expiresAt > now)
       if (activeNow.length > 0) {
         let hudX = 8
-        const hudY = 70
+        const hudY = gs.difficulty === 'timeAttack' ? 82 : 82
         activeNow.forEach(ap => {
           const remaining = Math.max(0, Math.ceil((ap.expiresAt - now) / 1000))
           const color = POWERUP_COLORS[ap.type]
@@ -954,6 +1143,11 @@ export default function SnakeWordGame() {
         })
       }
     }
+
+    // Restore from death shake
+    if (didShakeSave) {
+      ctx.restore()
+    }
   }, [])
 
   // ========================
@@ -966,6 +1160,25 @@ export default function SnakeWordGame() {
     gs.direction = gs.nextDirection
     gs.moveCount += 1
     const now = Date.now()
+
+    // Time Attack: decrement timer
+    if (gs.difficulty === 'timeAttack' && gs.timeLeft > 0) {
+      const prevTimeLeft = gs.timeLeft
+      gs.timeLeft -= gs.speed / 1000
+      // Speed increase every 10 seconds
+      const prevElapsed = 60 - prevTimeLeft
+      const newElapsed = 60 - gs.timeLeft
+      if (Math.floor(newElapsed / 10) > Math.floor(prevElapsed / 10)) {
+        const config = DIFFICULTY_CONFIG.timeAttack
+        gs.baseSpeed = Math.max(gs.baseSpeed - 10, config.minSpeed)
+      }
+      if (gs.timeLeft <= 0) {
+        gs.timeLeft = 0
+        gs.isTimeUp = true
+        handleDeath(gs)
+        return
+      }
+    }
 
     // Decrease combo timer
     if (gs.comboTimer > 0) {
@@ -999,7 +1212,6 @@ export default function SnakeWordGame() {
         if (head.y >= GRID_ROWS) head.y = 0
         gs.graceMovesLeft -= 1
       } else if (hasShield) {
-        // Shield absorbs one wall collision
         gs.activePowerups = gs.activePowerups.filter(ap => ap.type !== 'shield')
         if (head.x < 0) head.x = GRID_COLS - 1
         if (head.x >= GRID_COLS) head.x = 0
@@ -1014,39 +1226,14 @@ export default function SnakeWordGame() {
           size: 16,
         })
       } else {
-        gs.isPlaying = false
-        gs.isGameOver = true
-        gs.highScore = Math.max(gs.highScore, gs.score)
-        // Save stats on game over
-        const stats = statsRef.current
-        stats.highScores[gs.difficulty] = Math.max(stats.highScores[gs.difficulty], gs.score)
-        stats.totalGames += 1
-        stats.totalWords += gs.wordsEatenThisSession
-        if (gs.longestWord && gs.longestWord.length > stats.longestWordEver.length) {
-          stats.longestWordEver = gs.longestWord
-        }
-        safeSetStats(stats)
-        soundEngine.playDie()
-        syncToRender()
+        handleDeath(gs)
         return
       }
     }
 
     // Obstacle collision (hard mode)
     if (gs.obstacles.some(o => o.position.x === head.x && o.position.y === head.y)) {
-      gs.isPlaying = false
-      gs.isGameOver = true
-      gs.highScore = Math.max(gs.highScore, gs.score)
-      const stats = statsRef.current
-      stats.highScores[gs.difficulty] = Math.max(stats.highScores[gs.difficulty], gs.score)
-      stats.totalGames += 1
-      stats.totalWords += gs.wordsEatenThisSession
-      if (gs.longestWord && gs.longestWord.length > stats.longestWordEver.length) {
-        stats.longestWordEver = gs.longestWord
-      }
-      safeSetStats(stats)
-      soundEngine.playDie()
-      syncToRender()
+      handleDeath(gs)
       return
     }
 
@@ -1063,23 +1250,10 @@ export default function SnakeWordGame() {
           color: '#06b6d4',
           size: 16,
         })
-        // Don't die, but also can't overlap, so skip this move
         syncToRender()
         return
       }
-      gs.isPlaying = false
-      gs.isGameOver = true
-      gs.highScore = Math.max(gs.highScore, gs.score)
-      const stats = statsRef.current
-      stats.highScores[gs.difficulty] = Math.max(stats.highScores[gs.difficulty], gs.score)
-      stats.totalGames += 1
-      stats.totalWords += gs.wordsEatenThisSession
-      if (gs.longestWord && gs.longestWord.length > stats.longestWordEver.length) {
-        stats.longestWordEver = gs.longestWord
-      }
-      safeSetStats(stats)
-      soundEngine.playDie()
-      syncToRender()
+      handleDeath(gs)
       return
     }
 
@@ -1100,18 +1274,15 @@ export default function SnakeWordGame() {
       gs.powerups = gs.powerups.filter((_, i) => i !== eatenPowerupIndex)
       gs.powerupsCollectedThisSession += 1
 
-      // Apply powerup
       let duration = 0
       if (pu.type === 'speed') duration = 5000
-      if (pu.type === 'shield') duration = 999999 // Shield lasts until used
-      if (pu.type === 'magnet') duration = 999999 // Magnet lasts until next word eaten
+      if (pu.type === 'shield') duration = 999999
+      if (pu.type === 'magnet') duration = 999999
       if (pu.type === 'diamond') duration = 10000
 
-      // Remove existing same-type powerup
       gs.activePowerups = gs.activePowerups.filter(ap => ap.type !== pu.type)
       gs.activePowerups.push({ type: pu.type, expiresAt: now + duration })
 
-      // Visual feedback
       const color = POWERUP_COLORS[pu.type]
       gs.floatingTexts.push({
         text: POWERUP_LABELS[pu.type] + '!',
@@ -1127,7 +1298,6 @@ export default function SnakeWordGame() {
         color,
         12
       )
-
       soundEngine.playPowerup()
     }
 
@@ -1138,12 +1308,12 @@ export default function SnakeWordGame() {
 
     if (eatenWordIndex >= 0) {
       const eatenWord = gs.words[eatenWordIndex]
-      gs.collectedWords = [...gs.collectedWords, eatenWord.word]
+      gs.collectedWords = [...gs.collectedWords, { word: eatenWord.word, category: eatenWord.category, categoryColor: eatenWord.categoryColor }]
       gs.wordsEatenThisSession += 1
 
       // Combo system
       gs.combo += 1
-      gs.comboTimer = 30 // ~5 seconds at normal speed
+      gs.comboTimer = 30
       const comboMultiplier = Math.min(gs.combo, 5)
       const basePoints = eatenWord.word.length * 10
       let points = basePoints * comboMultiplier
@@ -1152,7 +1322,6 @@ export default function SnakeWordGame() {
       const hasMagnet = gs.activePowerups.some(ap => ap.type === 'magnet')
       if (hasMagnet) {
         points *= 3
-        // Remove magnet after use
         gs.activePowerups = gs.activePowerups.filter(ap => ap.type !== 'magnet')
       }
 
@@ -1169,10 +1338,31 @@ export default function SnakeWordGame() {
         gs.longestWord = eatenWord.word
       }
 
-      gs.baseSpeed = Math.max(gs.baseSpeed - config.speedInc, config.minSpeed)
+      // Level-up system
+      gs.wordsForNextLevel -= 1
+      if (gs.wordsForNextLevel <= 0) {
+        gs.level += 1
+        gs.wordsForNextLevel = 5
+        gs.score += 50 // Level-up bonus
+        // Visual effects
+        gs.floatingTexts.push({
+          text: '🎉 LEVEL UP! Lv.' + gs.level,
+          x: CANVAS_WIDTH / 2,
+          y: CANVAS_HEIGHT / 2,
+          age: 0,
+          color: '#fbbf24',
+          size: 24,
+        })
+        spawnParticles(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, '#fbbf24', 20)
+        soundEngine.playLevelUp()
+      }
+
+      // Speed increase (scaled by level)
+      const speedIncScaled = config.speedInc * (1 + (gs.level - 1) * 0.1)
+      gs.baseSpeed = Math.max(gs.baseSpeed - speedIncScaled, config.minSpeed)
 
       // Visual feedback
-      const wordColor = WORD_COLORS[gs.words.indexOf(eatenWord) % WORD_COLORS.length]
+      const wordColor = eatenWord.categoryColor || WORD_COLORS[gs.words.indexOf(eatenWord) % WORD_COLORS.length]
       let floatText = `+${points} ${eatenWord.word}`
       if (comboMultiplier > 1) floatText += ` x${comboMultiplier}`
       if (hasMagnet) floatText += ' 🧲x3'
@@ -1187,7 +1377,6 @@ export default function SnakeWordGame() {
         size: hasMagnet || hasDiamond ? 16 : comboMultiplier >= 3 ? 18 : 14,
       })
 
-      // Particles!
       spawnParticles(
         head.x * CELL_SIZE + CELL_SIZE / 2,
         head.y * CELL_SIZE + CELL_SIZE / 2,
@@ -1222,13 +1411,14 @@ export default function SnakeWordGame() {
     }
 
     syncToRender()
-  }, [spawnWord, spawnPowerup, spawnParticles, syncToRender, checkAchievements])
+  }, [spawnWord, spawnPowerup, spawnParticles, syncToRender, checkAchievements, handleDeath])
 
-  // Render loop
+  // Render loop - fixed version with proper death shake
   useEffect(() => {
     let running = true
     const render = () => {
       if (!running) return
+      // We call drawGame which handles everything
       drawGame()
       animFrameRef.current = requestAnimationFrame(render)
     }
@@ -1362,10 +1552,29 @@ export default function SnakeWordGame() {
     syncToRender()
   }
 
+  const selectSkin = (skin: SnakeSkin) => {
+    const gs = gameStateRef.current
+    gs.selectedSkin = skin
+    const stats = statsRef.current
+    stats.selectedSkin = skin
+    safeSetStats(stats)
+    syncToRender()
+  }
+
+  // Skin unlock check
+  const isSkinUnlocked = (skin: SnakeSkin): boolean => {
+    if (skin === 'classic') return true
+    const stats = statsRef.current
+    if (skin === 'ocean') return stats.achievements.includes('word_collector')
+    if (skin === 'royal') return stats.achievements.includes('legend')
+    return false
+  }
+
   const {
     snake, collectedWords, score, isPlaying, isGameOver, isPaused,
     highScore, speed, combo, longestWord, difficulty, wordsEatenThisSession,
-    powerups, activePowerups, obstacles, powerupsCollectedThisSession, stats
+    powerups, activePowerups, obstacles, powerupsCollectedThisSession, stats,
+    level, wordsForNextLevel, timeLeft, selectedSkin, isTimeUp
   } = renderState
 
   const displayHighScore = Math.max(highScore, stats.highScores[difficulty], score)
@@ -1387,7 +1596,7 @@ export default function SnakeWordGame() {
           <div className="flex items-center gap-2 flex-wrap">
             {/* Difficulty selector */}
             <div className="flex items-center gap-1 bg-slate-800 rounded-lg p-1">
-              {(['easy', 'medium', 'hard'] as Difficulty[]).map(d => (
+              {(['easy', 'medium', 'hard', 'timeAttack'] as Difficulty[]).map(d => (
                 <button
                   key={d}
                   onClick={() => setDifficulty(d)}
@@ -1400,6 +1609,26 @@ export default function SnakeWordGame() {
                   {DIFFICULTY_CONFIG[d].emoji} {DIFFICULTY_CONFIG[d].label}
                 </button>
               ))}
+            </div>
+            {/* Skin selector */}
+            <div className="flex items-center gap-1">
+              {(['classic', 'ocean', 'royal'] as SnakeSkin[]).map(skin => {
+                const unlocked = isSkinUnlocked(skin)
+                if (!unlocked) return null
+                const skinData = SNAKE_SKINS[skin]
+                return (
+                  <button
+                    key={skin}
+                    onClick={() => selectSkin(skin)}
+                    className={`w-7 h-7 rounded-full border-2 transition-all ${
+                      selectedSkin === skin ? 'border-white scale-110' : 'border-slate-600 hover:border-slate-400'
+                    }`}
+                    style={{ backgroundColor: skinData.glow }}
+                    aria-label={`皮肤: ${skinData.name}`}
+                    title={skinData.name}
+                  />
+                )
+              })}
             </div>
             {/* Sound toggle */}
             <button
@@ -1453,8 +1682,8 @@ export default function SnakeWordGame() {
                       用方向键或 WASD 控制方向
                     </p>
                     {/* Difficulty on start screen */}
-                    <div className="flex gap-2 mt-2">
-                      {(['easy', 'medium', 'hard'] as Difficulty[]).map(d => (
+                    <div className="flex gap-2 mt-2 flex-wrap justify-center">
+                      {(['easy', 'medium', 'hard', 'timeAttack'] as Difficulty[]).map(d => (
                         <button
                           key={d}
                           onClick={() => setDifficulty(d)}
@@ -1498,8 +1727,8 @@ export default function SnakeWordGame() {
                 {/* Game Over */}
                 {isGameOver && (
                   <div className="absolute inset-0 bg-slate-900/85 backdrop-blur-sm rounded-lg flex flex-col items-center justify-center gap-3">
-                    <div className="text-5xl">💀</div>
-                    <h2 className="text-2xl font-bold text-red-400">游戏结束</h2>
+                    <div className="text-5xl">{isTimeUp ? '⏱️' : '💀'}</div>
+                    <h2 className="text-2xl font-bold text-red-400">{isTimeUp ? '时间到!' : '游戏结束'}</h2>
                     <div className="text-center">
                       <p className="text-slate-300 text-sm">最终分数</p>
                       <p className="text-4xl font-black text-emerald-400">{score}</p>
@@ -1519,6 +1748,12 @@ export default function SnakeWordGame() {
                           <p className="text-xs text-slate-400">连击</p>
                         </div>
                       </div>
+                      <div className="flex items-center justify-center gap-6 mt-2">
+                        <div className="text-center">
+                          <p className="text-lg font-bold text-yellow-400">Lv.{level}</p>
+                          <p className="text-xs text-slate-400">等级</p>
+                        </div>
+                      </div>
                       {longestWord && (
                         <p className="text-xs text-slate-500 mt-2">最长单词: <span className="text-purple-400 font-medium">{longestWord}</span></p>
                       )}
@@ -1527,7 +1762,7 @@ export default function SnakeWordGame() {
                       )}
                       {collectedWords.length > 0 && (
                         <p className="text-xs text-slate-500 mt-1 max-w-[220px] mx-auto truncate">
-                          {collectedWords.join(' ')}
+                          {collectedWords.map(cw => cw.word).join(' ')}
                         </p>
                       )}
                     </div>
@@ -1543,7 +1778,6 @@ export default function SnakeWordGame() {
           {/* Mobile D-pad - Cross layout */}
           <div className="lg:hidden flex flex-col items-center">
             <div className="grid grid-cols-3 grid-rows-3 gap-1 w-[168px]">
-              {/* Row 1: empty, up, empty */}
               <div />
               <button
                 className="w-14 h-14 rounded-xl bg-gradient-to-b from-slate-600 to-slate-700 border border-slate-500/50 text-slate-200 text-xl font-bold flex items-center justify-center shadow-lg active:scale-95 active:from-slate-500 active:to-slate-600 transition-all select-none"
@@ -1553,7 +1787,6 @@ export default function SnakeWordGame() {
                 ↑
               </button>
               <div />
-              {/* Row 2: left, pause, right */}
               <button
                 className="w-14 h-14 rounded-xl bg-gradient-to-b from-slate-600 to-slate-700 border border-slate-500/50 text-slate-200 text-xl font-bold flex items-center justify-center shadow-lg active:scale-95 active:from-slate-500 active:to-slate-600 transition-all select-none"
                 onClick={() => handleDirectionButton('LEFT')}
@@ -1582,7 +1815,6 @@ export default function SnakeWordGame() {
               >
                 →
               </button>
-              {/* Row 3: empty, down, empty */}
               <div />
               <button
                 className="w-14 h-14 rounded-xl bg-gradient-to-b from-slate-600 to-slate-700 border border-slate-500/50 text-slate-200 text-xl font-bold flex items-center justify-center shadow-lg active:scale-95 active:from-slate-500 active:to-slate-600 transition-all select-none"
@@ -1618,186 +1850,250 @@ export default function SnakeWordGame() {
           </div>
         </div>
 
-        {/* Word Collection Box */}
+        {/* Tab-based Sidebar */}
         <div className="lg:w-80 w-full">
           <Card className="bg-slate-800/50 border-slate-700/50 shadow-xl sticky top-6">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <span className="text-2xl">📦</span>
-                <span>单词收集盒</span>
-                <Badge className="ml-auto bg-emerald-600 text-white">{collectedWords.length}</Badge>
-              </CardTitle>
-            </CardHeader>
-            <Separator className="bg-slate-700/50" />
+            <Tabs defaultValue="collect" className="w-full">
+              <CardHeader className="pb-2">
+                <TabsList className="w-full grid grid-cols-3">
+                  <TabsTrigger value="collect" className="text-xs">📦 收集</TabsTrigger>
+                  <TabsTrigger value="stats" className="text-xs">📊 统计</TabsTrigger>
+                  <TabsTrigger value="achievements" className="text-xs">🏅 成就</TabsTrigger>
+                </TabsList>
+              </CardHeader>
 
-            {/* Active powerups indicator */}
-            {activePowerupsNow.length > 0 && isPlaying && (
-              <div className="mx-6 mt-3 space-y-1.5">
-                {activePowerupsNow.map((ap, i) => {
-                  const remaining = Math.max(0, Math.ceil((ap.expiresAt - now) / 1000))
-                  const color = POWERUP_COLORS[ap.type]
-                  const isInfinite = ap.type === 'shield' || ap.type === 'magnet'
-                  return (
-                    <div
-                      key={`${ap.type}-${i}`}
-                      className="flex items-center justify-between rounded-lg px-3 py-1.5 text-sm"
-                      style={{ backgroundColor: color + '15', borderLeft: `3px solid ${color}` }}
-                    >
-                      <span className="font-medium" style={{ color }}>{POWERUP_LABELS[ap.type]}</span>
-                      <span className="text-xs" style={{ color: color + 'aa' }}>
-                        {isInfinite ? (ap.type === 'shield' ? '待使用' : '下次生效') : `${remaining}s`}
-                      </span>
+              {/* 📦 收集 Tab */}
+              <TabsContent value="collect" className="mt-0">
+                <CardContent className="pt-2">
+                  {/* Level progress */}
+                  <div className="mb-3">
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="text-yellow-400 font-bold">🏆 Lv.{level}</span>
+                      <span className="text-slate-400">{5 - wordsForNextLevel}/5 → Lv.{level + 1}</span>
                     </div>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* Combo indicator */}
-            {combo >= 2 && isPlaying && (
-              <div className="mx-6 mt-3">
-                <div className="bg-purple-900/30 border border-purple-500/30 rounded-lg p-2 text-center">
-                  <span className="text-purple-300 text-sm font-bold">🔥 连击 x{combo}</span>
-                  <div className="mt-1">
-                    <Progress value={(renderState.comboTimer / 30) * 100} className="h-1.5 bg-purple-900/50 [&>div]:bg-purple-400" />
+                    <Progress value={((5 - wordsForNextLevel) / 5) * 100} className="h-2 bg-slate-700 [&>div]:bg-yellow-400" />
                   </div>
-                </div>
-              </div>
-            )}
 
-            <CardContent className="pt-4">
-              {collectedWords.length === 0 ? (
-                <div className="text-center py-8 text-slate-500">
-                  <div className="text-4xl mb-2">🫙</div>
-                  <p className="text-sm">还没有收集到单词</p>
-                  <p className="text-xs mt-1">吃掉蛇路上的单词吧！</p>
-                </div>
-              ) : (
-                <ScrollArea className="h-[300px] lg:h-[400px]">
-                  <div className="flex flex-wrap gap-2">
-                    {collectedWords.map((word, index) => (
-                      <div
-                        key={`${word}-${index}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-200 hover:scale-105 cursor-default"
-                        style={{
-                          backgroundColor: WORD_COLORS[index % WORD_COLORS.length] + '20',
-                          borderColor: WORD_COLORS[index % WORD_COLORS.length] + '50',
-                          borderWidth: '1px',
-                          color: WORD_COLORS[index % WORD_COLORS.length],
-                        }}
-                      >
-                        <span className="text-xs opacity-60">#{index + 1}</span>
-                        {word}
-                      </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-              )}
-
-              {collectedWords.length > 0 && (
-                <>
-                  <Separator className="bg-slate-700/50 my-4" />
-                  {/* Sentence builder */}
-                  <div className="mb-4">
-                    <p className="text-xs text-slate-500 mb-2 font-medium">📝 句子拼图</p>
-                    <div className="bg-slate-900/50 rounded-lg p-3 border border-slate-700/30 min-h-[40px]">
-                      <p className="text-sm text-slate-300 leading-relaxed">
-                        {collectedWords.map((word, i) => (
-                          <span key={i} style={{ color: WORD_COLORS[i % WORD_COLORS.length] }}>
-                            {word}{i < collectedWords.length - 1 ? ' ' : ''}
-                          </span>
-                        ))}
-                      </p>
+                  {/* Active powerups indicator */}
+                  {activePowerupsNow.length > 0 && isPlaying && (
+                    <div className="mb-3 space-y-1.5">
+                      {activePowerupsNow.map((ap, i) => {
+                        const remaining = Math.max(0, Math.ceil((ap.expiresAt - now) / 1000))
+                        const color = POWERUP_COLORS[ap.type]
+                        const isInfinite = ap.type === 'shield' || ap.type === 'magnet'
+                        return (
+                          <div
+                            key={`${ap.type}-${i}`}
+                            className="flex items-center justify-between rounded-lg px-3 py-1.5 text-sm"
+                            style={{ backgroundColor: color + '15', borderLeft: `3px solid ${color}` }}
+                          >
+                            <span className="font-medium" style={{ color }}>{POWERUP_LABELS[ap.type]}</span>
+                            <span className="text-xs" style={{ color: color + 'aa' }}>
+                              {isInfinite ? (ap.type === 'shield' ? '待使用' : '下次生效') : `${remaining}s`}
+                            </span>
+                          </div>
+                        )
+                      })}
                     </div>
-                  </div>
-                  <Separator className="bg-slate-700/50 my-4" />
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-400">收集单词数</span>
-                      <span className="text-emerald-400 font-bold">{collectedWords.length}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-400">蛇身长度</span>
-                      <span className="text-emerald-400 font-bold">{snake.length}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-400">当前速度</span>
-                      <span className="text-amber-400 font-bold">{(1000 / speed).toFixed(1)} 格/秒</span>
-                    </div>
-                    {longestWord && (
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-slate-400">最长单词</span>
-                        <span className="text-purple-400 font-bold">{longestWord}</span>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
+                  )}
 
-              {/* Stats section */}
-              <Separator className="bg-slate-700/50 my-4" />
-              <div className="space-y-2">
-                <p className="text-xs text-slate-500 font-medium mb-2">📊 历史统计</p>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-400">总游戏数</span>
-                  <span className="text-emerald-400 font-bold">{stats.totalGames}</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-400">总收集单词</span>
-                  <span className="text-emerald-400 font-bold">{stats.totalWords}</span>
-                </div>
-                {stats.longestWordEver && (
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-400">历史最长单词</span>
-                    <span className="text-purple-400 font-bold">{stats.longestWordEver}</span>
-                  </div>
-                )}
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-400">🏅 成就</span>
-                  <span className="text-amber-400 font-bold">{stats.achievements.length}/{ACHIEVEMENTS.length}</span>
-                </div>
-                {/* High scores per difficulty */}
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-400">最高分(简单)</span>
-                  <span className="text-emerald-400 font-bold">{stats.highScores.easy}</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-400">最高分(普通)</span>
-                  <span className="text-amber-400 font-bold">{stats.highScores.medium}</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-400">最高分(困难)</span>
-                  <span className="text-red-400 font-bold">{stats.highScores.hard}</span>
-                </div>
-              </div>
-
-              {/* Achievements section */}
-              <Separator className="bg-slate-700/50 my-4" />
-              <div>
-                <p className="text-xs text-slate-500 font-medium mb-2">🏅 成就列表</p>
-                <div className="space-y-1.5">
-                  {ACHIEVEMENTS.map(ach => {
-                    const unlocked = stats.achievements.includes(ach.id)
-                    return (
-                      <div
-                        key={ach.id}
-                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm transition-all ${
-                          unlocked
-                            ? 'bg-amber-900/20 border border-amber-500/30'
-                            : 'bg-slate-900/30 border border-slate-700/30 opacity-50'
-                        }`}
-                      >
-                        <span className="text-base">{unlocked ? ach.emoji : '🔒'}</span>
-                        <div className="flex-1 min-w-0">
-                          <p className={`font-medium text-xs ${unlocked ? 'text-amber-300' : 'text-slate-500'}`}>{ach.name}</p>
-                          <p className="text-xs text-slate-500 truncate">{ach.desc}</p>
+                  {/* Combo indicator */}
+                  {combo >= 2 && isPlaying && (
+                    <div className="mb-3">
+                      <div className="bg-purple-900/30 border border-purple-500/30 rounded-lg p-2 text-center">
+                        <span className="text-purple-300 text-sm font-bold">🔥 连击 x{combo}</span>
+                        <div className="mt-1">
+                          <Progress value={(renderState.comboTimer / 30) * 100} className="h-1.5 bg-purple-900/50 [&>div]:bg-purple-400" />
                         </div>
                       </div>
-                    )
-                  })}
-                </div>
-              </div>
-            </CardContent>
+                    </div>
+                  )}
+
+                  {/* Time Attack timer */}
+                  {difficulty === 'timeAttack' && isPlaying && (
+                    <div className="mb-3">
+                      <div className={`rounded-lg p-2 text-center border ${
+                        timeLeft <= 10 ? 'bg-red-900/30 border-red-500/30' : timeLeft <= 20 ? 'bg-amber-900/30 border-amber-500/30' : 'bg-emerald-900/30 border-emerald-500/30'
+                      }`}>
+                        <span className={`text-lg font-bold ${timeLeft <= 10 ? 'text-red-400' : timeLeft <= 20 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                          ⏱ {Math.ceil(timeLeft)}s
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Collected words */}
+                  {collectedWords.length === 0 ? (
+                    <div className="text-center py-6 text-slate-500">
+                      <div className="text-4xl mb-2">🫙</div>
+                      <p className="text-sm">还没有收集到单词</p>
+                      <p className="text-xs mt-1">吃掉蛇路上的单词吧！</p>
+                    </div>
+                  ) : (
+                    <ScrollArea className="h-[200px] lg:h-[260px]">
+                      <div className="flex flex-wrap gap-2">
+                        {collectedWords.map((cw, index) => (
+                          <div
+                            key={`${cw.word}-${index}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-200 hover:scale-105 cursor-default"
+                            style={{
+                              backgroundColor: cw.categoryColor + '20',
+                              borderColor: cw.categoryColor + '50',
+                              borderWidth: '1px',
+                              color: cw.categoryColor,
+                            }}
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full inline-block"
+                              style={{ backgroundColor: cw.categoryColor }}
+                              title={cw.category}
+                            />
+                            <span className="text-xs opacity-60">#{index + 1}</span>
+                            {cw.word}
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  )}
+
+                  {collectedWords.length > 0 && (
+                    <>
+                      <Separator className="bg-slate-700/50 my-3" />
+                      {/* Sentence builder */}
+                      <div className="mb-3">
+                        <p className="text-xs text-slate-500 mb-2 font-medium">📝 句子拼图</p>
+                        <div className="bg-slate-900/50 rounded-lg p-3 border border-slate-700/30 min-h-[40px]">
+                          <p className="text-sm text-slate-300 leading-relaxed">
+                            {collectedWords.map((cw, i) => (
+                              <span key={i} style={{ color: cw.categoryColor }}>
+                                {cw.word}{i < collectedWords.length - 1 ? ' ' : ''}
+                              </span>
+                            ))}
+                          </p>
+                        </div>
+                      </div>
+                      <Separator className="bg-slate-700/50 my-3" />
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-slate-400">收集单词数</span>
+                          <span className="text-emerald-400 font-bold">{collectedWords.length}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-slate-400">蛇身长度</span>
+                          <span className="text-emerald-400 font-bold">{snake.length}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-slate-400">当前速度</span>
+                          <span className="text-amber-400 font-bold">{(1000 / speed).toFixed(1)} 格/秒</span>
+                        </div>
+                        {longestWord && (
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="text-slate-400">最长单词</span>
+                            <span className="text-purple-400 font-bold">{longestWord}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-slate-400">等级</span>
+                          <span className="text-yellow-400 font-bold">Lv.{level}</span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </CardContent>
+              </TabsContent>
+
+              {/* 📊 统计 Tab */}
+              <TabsContent value="stats" className="mt-0">
+                <CardContent className="pt-2">
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-500 font-medium mb-2">📊 历史统计</p>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-400">总游戏数</span>
+                      <span className="text-emerald-400 font-bold">{stats.totalGames}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-400">总收集单词</span>
+                      <span className="text-emerald-400 font-bold">{stats.totalWords}</span>
+                    </div>
+                    {stats.longestWordEver && (
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-slate-400">历史最长单词</span>
+                        <span className="text-purple-400 font-bold">{stats.longestWordEver}</span>
+                      </div>
+                    )}
+                    <Separator className="bg-slate-700/50 my-3" />
+                    <p className="text-xs text-slate-500 font-medium mb-2">🏆 最高分</p>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-400">🟢 简单</span>
+                      <span className="text-emerald-400 font-bold">{stats.highScores.easy}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-400">🟡 普通</span>
+                      <span className="text-amber-400 font-bold">{stats.highScores.medium}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-400">🔴 困难</span>
+                      <span className="text-red-400 font-bold">{stats.highScores.hard}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-400">⚡ 极速</span>
+                      <span className="text-cyan-400 font-bold">{stats.highScores.timeAttack}</span>
+                    </div>
+                    <Separator className="bg-slate-700/50 my-3" />
+                    <p className="text-xs text-slate-500 font-medium mb-2">🎮 皮肤解锁</p>
+                    {(['classic', 'ocean', 'royal'] as SnakeSkin[]).map(skin => {
+                      const unlocked = isSkinUnlocked(skin)
+                      const skinData = SNAKE_SKINS[skin]
+                      return (
+                        <div key={skin} className="flex items-center justify-between text-sm">
+                          <span className="flex items-center gap-2">
+                            <span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: skinData.glow }} />
+                            <span className="text-slate-400">{skinData.name}</span>
+                          </span>
+                          <span className={unlocked ? 'text-emerald-400 font-bold' : 'text-slate-600'}>
+                            {unlocked ? '✅ 已解锁' : '🔒'}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </CardContent>
+              </TabsContent>
+
+              {/* 🏅 成就 Tab */}
+              <TabsContent value="achievements" className="mt-0">
+                <CardContent className="pt-2">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs text-slate-500 font-medium">🏅 成就列表</p>
+                    <Badge variant="outline" className="border-amber-500/50 text-amber-400 text-xs">
+                      {stats.achievements.length}/{ACHIEVEMENTS.length}
+                    </Badge>
+                  </div>
+                  <div className="space-y-1.5">
+                    {ACHIEVEMENTS.map(ach => {
+                      const unlocked = stats.achievements.includes(ach.id)
+                      return (
+                        <div
+                          key={ach.id}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm transition-all ${
+                            unlocked
+                              ? 'bg-amber-900/20 border border-amber-500/30'
+                              : 'bg-slate-900/30 border border-slate-700/30 opacity-50'
+                          }`}
+                        >
+                          <span className="text-base">{unlocked ? ach.emoji : '🔒'}</span>
+                          <div className="flex-1 min-w-0">
+                            <p className={`font-medium text-xs ${unlocked ? 'text-amber-300' : 'text-slate-500'}`}>{ach.name}</p>
+                            <p className="text-xs text-slate-500 truncate">{ach.desc}</p>
+                          </div>
+                          {unlocked && <span className="text-xs text-emerald-400">✓</span>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </CardContent>
+              </TabsContent>
+            </Tabs>
           </Card>
         </div>
       </main>
@@ -1805,7 +2101,7 @@ export default function SnakeWordGame() {
       {/* Footer */}
       <footer className="border-t border-slate-700/50 bg-slate-900/80 backdrop-blur-sm mt-auto">
         <div className="max-w-7xl mx-auto px-4 py-3 text-center text-sm text-slate-500">
-          Word Snake — 用蛇吃单词，收集它们！ | 方向键/WASD 控制 | 空格暂停 | 连击加分 🔥 | 道具增强 ⚡
+          Word Snake — 用蛇吃单词，收集它们！ | 方向键/WASD 控制 | 空格暂停 | 连击加分 🔥 | 道具增强 ⚡ | 升级系统 🏆
         </div>
       </footer>
     </div>
