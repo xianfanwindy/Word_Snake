@@ -111,8 +111,8 @@ type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'
 type Position = { x: number; y: number }
 type FloatingText = { text: string; x: number; y: number; age: number; color: string; size?: number }
 type Particle = { x: number; y: number; vx: number; vy: number; life: number; maxLife: number; color: string; size: number }
-type WordItem = { word: string; position: Position; id: number; spawnAge: number; category: string; categoryColor: string; rarity: WordRarity }
-type CollectedWord = { word: string; category: string; categoryColor: string; rarity: WordRarity }
+type WordItem = { word: string; position: Position; id: number; spawnAge: number; category: string; categoryColor: string; rarity: WordRarity; isWordOfTheDay: boolean }
+type CollectedWord = { word: string; category: string; categoryColor: string; rarity: WordRarity; isWordOfTheDay: boolean }
 
 // Power-up types
 type PowerupType = 'speed' | 'shield' | 'magnet' | 'diamond' | 'freeze' | 'ghost' | 'shrink'
@@ -123,7 +123,7 @@ type ActivePowerup = { type: PowerupType; expiresAt: number }
 type Obstacle = { position: Position; moving?: boolean; dx?: number; dy?: number; originX?: number; originY?: number; movePhase?: number }
 
 // Background stars
-type BgStar = { x: number; y: number; phase: number; speed: number; size: number }
+type BgStar = { x: number; y: number; phase: number; speed: number; size: number; layer: number }
 
 // Trail dots
 type TrailDot = { x: number; y: number; age: number; maxAge: number }
@@ -136,6 +136,12 @@ type ConfettiPiece = { x: number; y: number; vx: number; vy: number; rotation: n
 
 // Word direction arrow
 type WordArrow = { x: number; y: number; targetX: number; targetY: number; color: string; age: number; maxAge: number }
+
+// Death scatter segments
+type DeathSegment = { x: number; y: number; vx: number; vy: number; rotation: number; alpha: number }
+
+// Weather particles
+type WeatherParticle = { x: number; y: number; vx: number; vy: number; size: number; alpha: number; type: 'rain' | 'snow' }
 
 // ========================
 // GAME SETTINGS
@@ -288,6 +294,8 @@ const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'rare_collector', emoji: '💎', name: '稀有收藏家', desc: '单局吃掉5个稀有以上单词', check: (gs) => gs.wordsByRarity.rare + gs.wordsByRarity.epic + gs.wordsByRarity.legendary >= 5, progress: (gs) => Math.min(1, (gs.wordsByRarity.rare + gs.wordsByRarity.epic + gs.wordsByRarity.legendary) / 5) },
   { id: 'dodge_master', emoji: '🤸', name: '闪避大师', desc: '在困难模式下存活60步以上', check: (gs) => gs.difficulty === 'hard' && gs.moveCount >= 60, progress: (gs) => gs.difficulty === 'hard' ? Math.min(1, gs.moveCount / 60) : 0 },
   { id: 'obstacle_dodger', emoji: '🧱', name: '障碍克星', desc: '在有障碍的模式下得分200+', check: (gs) => gs.obstacles.length > 0 && gs.score >= 200, progress: (gs) => gs.obstacles.length > 0 ? Math.min(1, gs.score / 200) : 0 },
+  { id: 'speed_demon', emoji: '🏎️', name: '极速恶魔', desc: '单局收集3个加速道具', check: (gs) => gs.speedPowerupCount >= 3, progress: (gs) => Math.min(1, gs.speedPowerupCount / 3) },
+  { id: 'word_wizard', emoji: '🧙', name: '词汇巫师', desc: '单局吃掉3种不同类别单词', check: (gs) => gs.eatenCategories.length >= 3, progress: (gs) => Math.min(1, gs.eatenCategories.length / 3) },
 ]
 
 // ========================
@@ -596,13 +604,37 @@ function getRandomPosition(
 
 function generateBgStars(): BgStar[] {
   const stars: BgStar[] = []
-  for (let i = 0; i < 35; i++) {
+  // Layer 1: 10 small dim stars
+  for (let i = 0; i < 10; i++) {
     stars.push({
       x: Math.random() * CANVAS_WIDTH,
       y: Math.random() * CANVAS_HEIGHT,
       phase: Math.random() * Math.PI * 2,
-      speed: 0.01 + Math.random() * 0.02,
+      speed: 0.01 + Math.random() * 0.015,
+      size: 0.5 + Math.random() * 0.5,
+      layer: 1,
+    })
+  }
+  // Layer 2: 15 medium stars
+  for (let i = 0; i < 15; i++) {
+    stars.push({
+      x: Math.random() * CANVAS_WIDTH,
+      y: Math.random() * CANVAS_HEIGHT,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.012 + Math.random() * 0.018,
+      size: 1 + Math.random() * 0.5,
+      layer: 2,
+    })
+  }
+  // Layer 3: 10 bright stars
+  for (let i = 0; i < 10; i++) {
+    stars.push({
+      x: Math.random() * CANVAS_WIDTH,
+      y: Math.random() * CANVAS_HEIGHT,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.015 + Math.random() * 0.02,
       size: 1 + Math.random() * 1,
+      layer: 3,
     })
   }
   return stars
@@ -688,6 +720,55 @@ function spawnConfetti(count: number): ConfettiPiece[] {
   return pieces
 }
 
+function generateWeatherParticles(difficulty: Difficulty): WeatherParticle[] {
+  const particles: WeatherParticle[] = []
+  if (difficulty === 'timeAttack') return particles
+  if (difficulty === 'easy' || difficulty === 'daily') {
+    // Gentle snow
+    const count = 25
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * CANVAS_WIDTH,
+        y: Math.random() * CANVAS_HEIGHT,
+        vx: (Math.random() - 0.5) * 0.3,
+        vy: 0.3 + Math.random() * 0.5,
+        size: 2 + Math.random() * 2,
+        alpha: 0.3 + Math.random() * 0.4,
+        type: 'snow',
+      })
+    }
+  } else if (difficulty === 'medium') {
+    // Light rain
+    const count = 30
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * CANVAS_WIDTH,
+        y: Math.random() * CANVAS_HEIGHT,
+        vx: (Math.random() - 0.5) * 0.5,
+        vy: 2 + Math.random() * 2,
+        size: 1 + Math.random() * 1,
+        alpha: 0.2 + Math.random() * 0.3,
+        type: 'rain',
+      })
+    }
+  } else if (difficulty === 'hard') {
+    // Heavy rain with wind
+    const count = 40
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * CANVAS_WIDTH,
+        y: Math.random() * CANVAS_HEIGHT,
+        vx: 0.5 + Math.random() * 1,
+        vy: 3 + Math.random() * 2,
+        size: 1 + Math.random() * 2,
+        alpha: 0.15 + Math.random() * 0.25,
+        type: 'rain',
+      })
+    }
+  }
+  return particles
+}
+
 // ========================
 // GAME STATE TYPE
 // ========================
@@ -757,6 +838,20 @@ interface GameState {
   wordsSinceLastPowerup: number
   // Achievement banner on canvas
   achievementBanner: { emoji: string; name: string; desc: string; age: number; maxAge: number } | null
+  // Death scatter segments
+  deathSegments: DeathSegment[]
+  // Power-up combo stacking
+  powerupComboCount: number
+  powerupComboTimer: number
+  // Word of the Day
+  wordOfTheDay: string | null
+  wordOfTheDayPosition: Position | null
+  // Speed powerup count for achievement
+  speedPowerupCount: number
+  // Eaten word categories for achievement
+  eatenCategories: string[]
+  // Weather particles
+  weatherParticles: WeatherParticle[]
 }
 
 // ========================
@@ -826,6 +921,14 @@ export default function SnakeWordGame() {
     gameStartTime: Date.now(),
     wordsSinceLastPowerup: 0,
     achievementBanner: null,
+    deathSegments: [],
+    powerupComboCount: 0,
+    powerupComboTimer: 0,
+    wordOfTheDay: null,
+    wordOfTheDayPosition: null,
+    speedPowerupCount: 0,
+    eatenCategories: [],
+    weatherParticles: [],
   })
 
   const gameLoopRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -948,7 +1051,7 @@ export default function SnakeWordGame() {
         age: 0, maxAge: 60,
       })
     }
-    return { word, position, id, spawnAge: 0, category, categoryColor, rarity }
+    return { word, position, id, spawnAge: 0, category, categoryColor, rarity, isWordOfTheDay: word === gs.wordOfTheDay }
   }, [])
 
   // Spawn a powerup (weighted by rarity, dynamic spawn rate)
@@ -1004,6 +1107,23 @@ export default function SnakeWordGame() {
     gs.isGameOver = true
     gs.deathShake = 15
     gs.highScore = Math.max(gs.highScore, gs.score)
+    // Populate death scatter segments from snake body
+    const skin = SNAKE_SKINS[gs.selectedSkin] || SNAKE_SKINS.classic
+    gs.deathSegments = gs.snake.map((seg, i) => {
+      const t = i / Math.max(gs.snake.length - 1, 1)
+      const cr = Math.round(skin.bodyR[0] - t * (skin.bodyR[0] - skin.bodyR[1]))
+      const cg = Math.round(skin.bodyG[0] - t * (skin.bodyG[0] - skin.bodyG[1]))
+      const cb = Math.round(skin.bodyB[0] - t * (skin.bodyB[0] - skin.bodyB[1]))
+      return {
+        x: seg.x * CELL_SIZE + CELL_SIZE / 2,
+        y: seg.y * CELL_SIZE + CELL_SIZE / 2,
+        vx: (Math.random() - 0.5) * 6,
+        vy: (Math.random() - 0.5) * 6,
+        rotation: Math.random() * Math.PI * 2,
+        alpha: 1,
+        _color: `rgb(${cr}, ${cg}, ${cb})`,
+      } as DeathSegment & { _color: string }
+    })
     const stats = statsRef.current
     stats.highScores[gs.difficulty] = Math.max(stats.highScores[gs.difficulty], gs.score)
     stats.totalGames += 1
@@ -1120,6 +1240,20 @@ export default function SnakeWordGame() {
     gs.gameStartTime = Date.now()
     gs.wordsSinceLastPowerup = 0
     gs.achievementBanner = null
+    gs.deathSegments = []
+    gs.powerupComboCount = 0
+    gs.powerupComboTimer = 0
+    // Word of the Day
+    const dailyRngForWotd = gs.difficulty === 'daily' ? mulberry32(getDailySeed()) : null
+    if (gs.difficulty === 'hard' || gs.difficulty === 'daily') {
+      gs.wordOfTheDay = dailyRngForWotd ? WORD_POOL_HARD[Math.floor(dailyRngForWotd() * WORD_POOL_HARD.length)] : WORD_POOL_HARD[Math.floor(Math.random() * WORD_POOL_HARD.length)]
+    } else {
+      gs.wordOfTheDay = WORD_POOL_MEDIUM[Math.floor(Math.random() * WORD_POOL_MEDIUM.length)]
+    }
+    gs.wordOfTheDayPosition = null
+    gs.speedPowerupCount = 0
+    gs.eatenCategories = []
+    gs.weatherParticles = generateWeatherParticles(gs.difficulty)
 
     achievementsShownRef.current = new Set()
   }, [spawnWord, currentSettings])
@@ -1159,13 +1293,17 @@ export default function SnakeWordGame() {
       didShakeSave = true
     }
 
-    // Background stars
+    // Background stars with parallax
+    const headPosForStars = gs.snake[0]
     gs.bgStars.forEach(star => {
       star.phase += star.speed
-      const alpha = 0.15 + 0.15 * Math.sin(star.phase)
-      ctx.fillStyle = `rgba(200, 210, 240, ${alpha})`
+      const layerAlpha = star.layer === 1 ? 0.05 + 0.1 * Math.sin(star.phase) : star.layer === 2 ? 0.1 + 0.15 * Math.sin(star.phase) : 0.15 + 0.15 * Math.sin(star.phase)
+      const parallaxFactor = star.layer === 1 ? 0.02 : star.layer === 2 ? 0.04 : 0.06
+      const drawX = star.x + (headPosForStars.x - GRID_COLS / 2) * parallaxFactor * CELL_SIZE
+      const drawY = star.y + (headPosForStars.y - GRID_ROWS / 2) * parallaxFactor * CELL_SIZE
+      ctx.fillStyle = `rgba(200, 210, 240, ${layerAlpha})`
       ctx.beginPath()
-      ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2)
+      ctx.arc(drawX, drawY, star.size, 0, Math.PI * 2)
       ctx.fill()
     })
 
@@ -1199,6 +1337,33 @@ export default function SnakeWordGame() {
       ctx.strokeRect(2, 2, CANVAS_WIDTH - 4, CANVAS_HEIGHT - 4)
       ctx.lineWidth = 1
     }
+
+    // Weather particles (after background tint, before grid and game elements)
+    gs.weatherParticles.forEach(wp => {
+      wp.x += wp.vx
+      wp.y += wp.vy
+      // Wrap around
+      if (wp.y > CANVAS_HEIGHT) { wp.y = -5; wp.x = Math.random() * CANVAS_WIDTH }
+      if (wp.x > CANVAS_WIDTH) wp.x = 0
+      if (wp.x < 0) wp.x = CANVAS_WIDTH
+
+      if (wp.type === 'snow') {
+        ctx.fillStyle = `rgba(255, 255, 255, ${wp.alpha})`
+        ctx.beginPath()
+        ctx.arc(wp.x, wp.y, wp.size / 2, 0, Math.PI * 2)
+        ctx.fill()
+      } else {
+        // Rain: short diagonal lines
+        const len = 4 + wp.size * 2
+        ctx.strokeStyle = wp.size > 1.5 ? `rgba(100, 116, 139, ${wp.alpha})` : `rgba(147, 197, 253, ${wp.alpha})`
+        ctx.lineWidth = wp.size > 1.5 ? 1.5 : 1
+        ctx.beginPath()
+        ctx.moveTo(wp.x, wp.y)
+        ctx.lineTo(wp.x + wp.vx * 2, wp.y + len)
+        ctx.stroke()
+        ctx.lineWidth = 1
+      }
+    })
 
     // Ambient particles (respect density settings)
     gs.ambientParticles.forEach(ap => {
@@ -1520,6 +1685,47 @@ export default function SnakeWordGame() {
       ctx.stroke()
       ctx.shadowBlur = 0
 
+      // Word of the Day: golden sparkles and glow
+      if (wordItem.isWordOfTheDay) {
+        const centerX = px + CELL_SIZE / 2
+        const centerY = py + CELL_SIZE / 2
+        // Golden glow
+        ctx.shadowColor = '#fbbf24'
+        ctx.shadowBlur = 25
+        ctx.strokeStyle = '#fbbf24'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(rx + r, ry)
+        ctx.lineTo(rx + rw - r, ry)
+        ctx.arcTo(rx + rw, ry, rx + rw, ry + r, r)
+        ctx.lineTo(rx + rw, ry + rh - r)
+        ctx.arcTo(rx + rw, ry + rh, rx + rw - r, ry + rh, r)
+        ctx.lineTo(rx + r, ry + rh)
+        ctx.arcTo(rx, ry + rh, rx, ry + rh - r, r)
+        ctx.lineTo(rx, ry + r)
+        ctx.arcTo(rx, ry, rx + r, ry, r)
+        ctx.closePath()
+        ctx.stroke()
+        ctx.shadowBlur = 0
+        // 8 orbiting sparkle particles
+        const sparkleCount = 8
+        for (let s = 0; s < sparkleCount; s++) {
+          const angle = (gs.frameCount * 0.04) + (Math.PI * 2 * s) / sparkleCount
+          const orbitR = 20 + 4 * Math.sin(gs.frameCount * 0.07 + s)
+          const sx = centerX + Math.cos(angle) * orbitR
+          const sy = centerY + Math.sin(angle) * orbitR
+          ctx.fillStyle = `rgba(251, 191, 36, ${0.6 + 0.3 * Math.sin(gs.frameCount * 0.12 + s)})`
+          ctx.beginPath()
+          ctx.arc(sx, sy, 2, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        // "今日" label
+        ctx.fillStyle = '#fbbf24'
+        ctx.font = '7px "Geist Sans", sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText('🌟 今日', centerX, ry - 4)
+      }
+
       if (rarity === 'legendary') {
         const centerX = px + CELL_SIZE / 2
         const centerY = py + CELL_SIZE / 2
@@ -1615,6 +1821,35 @@ export default function SnakeWordGame() {
     if (hasGhostActive) {
       ctx.globalAlpha = 0.6
     }
+    // Draw connecting lines between adjacent body segments BEFORE drawing segments
+    for (let i = 0; i < snake.length - 1; i++) {
+      const seg1 = snake[i]
+      const seg2 = snake[i + 1]
+      const cx1 = seg1.x * CELL_SIZE + CELL_SIZE / 2
+      const cy1 = seg1.y * CELL_SIZE + CELL_SIZE / 2
+      const cx2 = seg2.x * CELL_SIZE + CELL_SIZE / 2
+      const cy2 = seg2.y * CELL_SIZE + CELL_SIZE / 2
+      const t = i / Math.max(snake.length - 1, 1)
+      let lineColor: string
+      if (skin.special === 'rainbow') {
+        const hue = (i * 25 + gs.frameCount * 2) % 360
+        lineColor = `hsla(${hue}, 80%, 60%, 0.5)`
+      } else {
+        const cr = Math.round(skin.bodyR[0] - t * (skin.bodyR[0] - skin.bodyR[1]))
+        const cg = Math.round(skin.bodyG[0] - t * (skin.bodyG[0] - skin.bodyG[1]))
+        const cb = Math.round(skin.bodyB[0] - t * (skin.bodyB[0] - skin.bodyB[1]))
+        lineColor = `rgba(${cr}, ${cg}, ${cb}, 0.5)`
+      }
+      ctx.strokeStyle = lineColor
+      ctx.lineWidth = CELL_SIZE - 8
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.moveTo(cx1, cy1)
+      ctx.lineTo(cx2, cy2)
+      ctx.stroke()
+    }
+    ctx.lineCap = 'butt'
+    ctx.lineWidth = 1
     snake.forEach((segment, index) => {
       const px = segment.x * CELL_SIZE
       const py = segment.y * CELL_SIZE
@@ -2133,6 +2368,25 @@ export default function SnakeWordGame() {
           hudX += 36
         })
       }
+
+      // Power-up combo indicator on canvas HUD
+      if (gs.powerupComboTimer > 0) {
+        gs.powerupComboTimer -= 1
+        if (gs.powerupComboTimer <= 0) {
+          gs.powerupComboCount = 0
+        }
+        if (gs.powerupComboCount >= 2) {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+          ctx.beginPath()
+          ctx.roundRect(CANVAS_WIDTH - 130, 8, 122, 28, 6)
+          ctx.fill()
+          ctx.fillStyle = '#fbbf24'
+          ctx.font = 'bold 12px "Geist Sans", sans-serif'
+          ctx.textAlign = 'right'
+          ctx.textBaseline = 'middle'
+          ctx.fillText(`⚡ 道具连击 x${gs.powerupComboCount}`, CANVAS_WIDTH - 16, 22)
+        }
+      }
     }
 
     // Powerup spawn announcement
@@ -2345,6 +2599,29 @@ export default function SnakeWordGame() {
       ctx.fillStyle = goGrad
       ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
 
+      // Draw death scatter segments (visible through semi-transparent overlay)
+      gs.deathSegments = gs.deathSegments.filter(ds => ds.alpha > 0)
+      gs.deathSegments.forEach(ds => {
+        ds.x += ds.vx
+        ds.y += ds.vy
+        ds.vy += 0.1 // gravity
+        ds.rotation += ds.vx * 0.05
+        ds.alpha -= 0.015
+        if (ds.alpha > 0) {
+          ctx.save()
+          ctx.globalAlpha = Math.max(0, ds.alpha)
+          ctx.translate(ds.x, ds.y)
+          ctx.rotate(ds.rotation)
+          const colorStr = (ds as DeathSegment & { _color?: string })._color || skin.glow
+          ctx.fillStyle = colorStr
+          ctx.beginPath()
+          ctx.roundRect(-CELL_SIZE / 2 + 2, -CELL_SIZE / 2 + 2, CELL_SIZE - 4, CELL_SIZE - 4, 4)
+          ctx.fill()
+          ctx.globalAlpha = 1
+          ctx.restore()
+        }
+      })
+
       // Animated border pulse
       const borderAlpha = 0.3 + 0.2 * Math.sin(gs.frameCount * 0.06)
       ctx.strokeStyle = `rgba(239, 68, 68, ${borderAlpha})`
@@ -2511,6 +2788,31 @@ export default function SnakeWordGame() {
       gs.powerups = gs.powerups.filter((_, i) => i !== eatenPowerupIndex)
       gs.powerupsCollectedThisSession += 1
 
+      // Power-up combo stacking
+      if (gs.powerupComboTimer > 0) {
+        gs.powerupComboCount += 1
+      } else {
+        gs.powerupComboCount = 1
+      }
+      gs.powerupComboTimer = 180
+      const comboBonus = gs.powerupComboCount >= 4 ? 300 : gs.powerupComboCount === 3 ? 150 : gs.powerupComboCount === 2 ? 50 : 0
+      if (comboBonus > 0) {
+        gs.score += comboBonus
+        gs.floatingTexts.push({
+          text: `⚡ 道具连击 x${gs.powerupComboCount}! +${comboBonus}`,
+          x: head.x * CELL_SIZE + CELL_SIZE / 2,
+          y: head.y * CELL_SIZE - 30,
+          age: 0,
+          color: '#fbbf24',
+          size: 16,
+        })
+      }
+
+      // Track speed powerup count for achievement
+      if (pu.type === 'speed') {
+        gs.speedPowerupCount += 1
+      }
+
       let duration = 0
       if (pu.type === 'speed') duration = 5000
       if (pu.type === 'shield') duration = 999999
@@ -2562,7 +2864,7 @@ export default function SnakeWordGame() {
 
     if (eatenWordIndex >= 0) {
       const eatenWord = gs.words[eatenWordIndex]
-      gs.collectedWords = [...gs.collectedWords, { word: eatenWord.word, category: eatenWord.category, categoryColor: eatenWord.categoryColor, rarity: eatenWord.rarity }]
+      gs.collectedWords = [...gs.collectedWords, { word: eatenWord.word, category: eatenWord.category, categoryColor: eatenWord.categoryColor, rarity: eatenWord.rarity, isWordOfTheDay: eatenWord.isWordOfTheDay }]
       gs.wordsEatenThisSession += 1
       gs.wordsByRarity[eatenWord.rarity] += 1
 
@@ -2590,6 +2892,11 @@ export default function SnakeWordGame() {
         })
       }
 
+      // Track eaten word categories for achievement
+      if (!gs.eatenCategories.includes(eatenWord.category)) {
+        gs.eatenCategories.push(eatenWord.category)
+      }
+
       // Combo system
       gs.combo += 1
       gs.comboTimer = 30
@@ -2608,9 +2915,10 @@ export default function SnakeWordGame() {
         }
       }
 
-      // Base points with rarity multiplier
+      // Base points with rarity multiplier (or Word of the Day 5x)
       const rarityMultiplier = WORD_RARITY_CONFIG[eatenWord.rarity].pointMultiplier
-      const basePoints = Math.round(eatenWord.word.length * 10 * rarityMultiplier)
+      const isWotD = eatenWord.isWordOfTheDay
+      const basePoints = Math.round(eatenWord.word.length * 10 * (isWotD ? 5 : rarityMultiplier))
       let points = basePoints * comboMultiplier
 
       const hasMagnet = gs.activePowerups.some(ap => ap.type === 'magnet')
@@ -2663,7 +2971,8 @@ export default function SnakeWordGame() {
       if (comboMultiplier > 1) floatText += ` x${comboMultiplier}`
       if (hasMagnet) floatText += ' 🧲x3'
       if (hasDiamond) floatText += ' 💎x2'
-      if (eatenWord.rarity !== 'common') {
+      if (isWotD) floatText += ' 🌟 今日之星! x5'
+      if (eatenWord.rarity !== 'common' && !isWotD) {
         const rConf = WORD_RARITY_CONFIG[eatenWord.rarity]
         floatText += ` ⭐${rConf.label} x${rConf.pointMultiplier}`
       }
@@ -2835,6 +3144,8 @@ export default function SnakeWordGame() {
     touchStartRef.current = null
   }, [])
 
+  const [activeDirection, setActiveDirection] = useState<Direction | null>(null)
+
   const handleDirectionButton = (dir: Direction) => {
     const gs = gameStateRef.current
     const current = gs.direction
@@ -2842,6 +3153,8 @@ export default function SnakeWordGame() {
     if (dir === 'DOWN' && current !== 'UP') gs.nextDirection = 'DOWN'
     if (dir === 'LEFT' && current !== 'RIGHT') gs.nextDirection = 'LEFT'
     if (dir === 'RIGHT' && current !== 'LEFT') gs.nextDirection = 'RIGHT'
+    setActiveDirection(dir)
+    setTimeout(() => setActiveDirection(null), 150)
   }
 
   const toggleSound = () => {
@@ -3321,15 +3634,15 @@ export default function SnakeWordGame() {
               </div>
 
               {/* Mobile D-pad */}
-              <div className="mt-3 grid grid-cols-3 gap-1.5 max-w-[192px] mx-auto lg:hidden">
+              <div className="mt-3 grid grid-cols-3 gap-1.5 max-w-[220px] mx-auto lg:hidden">
                 <div />
-                <button onClick={() => handleDirectionButton('UP')} className="bg-gradient-to-b from-slate-600 to-slate-700 hover:from-slate-500 hover:to-slate-600 rounded-xl p-3.5 flex items-center justify-center text-xl active:scale-90 select-none shadow-md shadow-slate-900/50 border border-slate-500/30">↑</button>
+                <button onClick={() => handleDirectionButton('UP')} className={`transition-all duration-100 rounded-xl p-3.5 flex items-center justify-center text-xl select-none shadow-md shadow-slate-900/50 border ${activeDirection === 'UP' ? 'bg-emerald-500 scale-95 border-emerald-400' : 'bg-gradient-to-b from-slate-600 to-slate-700 hover:from-slate-500 hover:to-slate-600 border-slate-500/30'}`}>↑</button>
                 <div />
-                <button onClick={() => handleDirectionButton('LEFT')} className="bg-gradient-to-b from-slate-600 to-slate-700 hover:from-slate-500 hover:to-slate-600 rounded-xl p-3.5 flex items-center justify-center text-xl active:scale-90 select-none shadow-md shadow-slate-900/50 border border-slate-500/30">←</button>
-                <button onClick={() => { const gs = gameStateRef.current; gs.isPaused = !gs.isPaused; syncToRender() }} className="bg-gradient-to-b from-emerald-700 to-emerald-800 hover:from-emerald-600 hover:to-emerald-700 rounded-xl p-3 flex items-center justify-center text-sm active:scale-90 select-none shadow-md shadow-slate-900/50 border border-emerald-500/30">⏸</button>
-                <button onClick={() => handleDirectionButton('RIGHT')} className="bg-gradient-to-b from-slate-600 to-slate-700 hover:from-slate-500 hover:to-slate-600 rounded-xl p-3.5 flex items-center justify-center text-xl active:scale-90 select-none shadow-md shadow-slate-900/50 border border-slate-500/30">→</button>
+                <button onClick={() => handleDirectionButton('LEFT')} className={`transition-all duration-100 rounded-xl p-3.5 flex items-center justify-center text-xl select-none shadow-md shadow-slate-900/50 border ${activeDirection === 'LEFT' ? 'bg-emerald-500 scale-95 border-emerald-400' : 'bg-gradient-to-b from-slate-600 to-slate-700 hover:from-slate-500 hover:to-slate-600 border-slate-500/30'}`}>←</button>
+                <button onClick={() => { const gs = gameStateRef.current; gs.isPaused = !gs.isPaused; syncToRender() }} className="bg-gradient-to-b from-emerald-700 to-emerald-800 hover:from-emerald-600 hover:to-emerald-700 rounded-xl p-3.5 flex items-center justify-center text-sm active:scale-90 select-none shadow-md shadow-slate-900/50 border border-emerald-500/30">⏸</button>
+                <button onClick={() => handleDirectionButton('RIGHT')} className={`transition-all duration-100 rounded-xl p-3.5 flex items-center justify-center text-xl select-none shadow-md shadow-slate-900/50 border ${activeDirection === 'RIGHT' ? 'bg-emerald-500 scale-95 border-emerald-400' : 'bg-gradient-to-b from-slate-600 to-slate-700 hover:from-slate-500 hover:to-slate-600 border-slate-500/30'}`}>→</button>
                 <div />
-                <button onClick={() => handleDirectionButton('DOWN')} className="bg-gradient-to-b from-slate-600 to-slate-700 hover:from-slate-500 hover:to-slate-600 rounded-xl p-3.5 flex items-center justify-center text-xl active:scale-90 select-none shadow-md shadow-slate-900/50 border border-slate-500/30">↓</button>
+                <button onClick={() => handleDirectionButton('DOWN')} className={`transition-all duration-100 rounded-xl p-3.5 flex items-center justify-center text-xl select-none shadow-md shadow-slate-900/50 border ${activeDirection === 'DOWN' ? 'bg-emerald-500 scale-95 border-emerald-400' : 'bg-gradient-to-b from-slate-600 to-slate-700 hover:from-slate-500 hover:to-slate-600 border-slate-500/30'}`}>↓</button>
                 <div />
               </div>
             </CardContent>
@@ -3415,6 +3728,7 @@ export default function SnakeWordGame() {
                               {cw.rarity !== 'common' && (
                                 <span className="mr-0.5" style={{ color: RARITY_DOT_COLORS[cw.rarity] }}>●</span>
                               )}
+                              {cw.isWordOfTheDay && <span className="mr-0.5">🌟</span>}
                               {cw.word}
                               {WORD_DEFINITIONS[cw.word] && <span className="ml-0.5 opacity-50 text-[9px]">📖</span>}
                             </span>
